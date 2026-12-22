@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>乙・共鳴</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shell.css">
+<style>
+  body.theme-res {
+    --font: "Zen Kaku Gothic New", "Noto Sans TC", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --bg: #06080b;
+    --ink: #e7ede9; --ink-2: rgba(231,237,233,.74); --ink-3: rgba(231,237,233,.5);
+    --accent: #7fd6c8;
+    --inset: 64px 0 118px 0;
+  }
+  body.theme-res[data-time="day"], body.theme-res[data-time="dawn"] { --bg: #0b0f13; }
+  canvas#scene { transition: filter 1s ease; }
+  body[data-page="article"] canvas#scene { filter: brightness(.42); }
+  .site-head nav a.on { color: var(--accent); }
+
+  /* 調頻盤 */
+  .dial { position: fixed; left: 28px; right: 28px; bottom: 52px; height: 58px; z-index: 4; font-family: var(--mono); color: var(--ink-3); }
+  .dial .band { position: absolute; left: 0; right: 150px; top: 0; height: 40px; }
+  .dial .tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: currentColor; opacity: .5; }
+  .dial .tick.major { height: 12px; opacity: .9; }
+  .dial .lab { position: absolute; bottom: 16px; transform: translateX(-50%); font-family: var(--font); font-size: 11px; white-space: nowrap; transition: color .3s; cursor: pointer; }
+  .dial .lab.on { color: var(--accent); }
+  .dial .needle { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); transform: translateX(-1px); }
+  .dial .base { position: absolute; left: 0; right: 150px; top: 40px; height: 1px; background: currentColor; opacity: .35; }
+  .dial .readout { position: absolute; right: 0; top: 0; width: 140px; text-align: right; color: var(--ink); }
+  .dial .readout b { font-size: 26px; font-weight: 500; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .dial .readout span { display: block; font-size: 11px; color: var(--ink-3); font-family: var(--font); }
+
+  .theme-res .hero .freq { font-family: var(--mono); font-size: 13px; color: var(--accent); letter-spacing: .1em; }
+  .theme-res .list { background: linear-gradient(90deg, rgba(6,8,11,.88) 55%, transparent); max-width: 760px; padding-right: 140px; min-height: 100%; }
+  .theme-res .list h1 small { font-family: var(--mono); }
+  .theme-res .reading-wrap { background: transparent; }
+
+  /* 目錄：每一節是一個訊號，正在讀的那一節在震 */
+  .eqtoc ol { list-style: none; margin: 0; padding: 0; }
+  .eqtoc li { display: flex; align-items: center; gap: 12px; padding: 7px 0; color: var(--ink-3); transition: color .3s; }
+  .eqtoc li.here { color: var(--ink); }
+  .eqtoc .eq { display: inline-flex; align-items: center; gap: 2px; height: 14px; width: 22px; flex: none; }
+  .eqtoc .eq b { width: 3px; height: 2px; background: currentColor; border-radius: 1px; }
+  .eqtoc li.here .eq b { background: var(--accent); animation: eq .9s ease-in-out infinite; }
+  .eqtoc li.here .eq b:nth-child(2) { animation-delay: -.3s; }
+  .eqtoc li.here .eq b:nth-child(3) { animation-delay: -.6s; }
+  .eqtoc li.here .eq b:nth-child(4) { animation-delay: -.15s; }
+  .eqtoc li.passed .eq b { height: 1px; opacity: .6; }
+  @keyframes eq { 0%,100% { height: 3px; } 50% { height: 14px; } }
+  .eqtoc .pct { margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  @media (max-width: 760px) {
+    .dial { left: 16px; right: 16px; }
+    .dial .band, .dial .base { right: 96px; }
+    .dial .readout { width: 90px; }
+    .dial .readout b { font-size: 20px; }
+    .dial .lab { font-size: 10px; }
+    .theme-res .list { padding-right: 24px; }
+  }
+</style>
+</head>
+<body class="theme-res">
+<canvas id="scene"></canvas>
+<script type="module">
+import { createShell, PAGES, NAV, prefersReduced, hash, clamp, easeInOut } from "./shell.js";
+
+// 每一區是一個頻率；波長、速度、波源位置都不同
+const FREQ = { home: 88.0, posts: 91.4, notes: 95.2, thoughts: 99.7, timeline: 103.1, friends: 106.5 };
+const FIELD = {
+  home:     { k: .55, w: 1.4, A: .55, src: [[0, 26]] },
+  posts:    { k: .9,  w: 2.0, A: .45, src: [[-6, 20]] },
+  notes:    { k: .36, w: .9,  A: .7,  src: [[6, 30]] },
+  thoughts: { k: 1.4, w: 2.8, A: .3,  src: [[0, 15]] },
+  timeline: { k: .7,  w: 1.6, A: .5,  src: [[-11, 34]] },
+  friends:  { k: .8,  w: 1.8, A: .42, src: [[-7, 24], [7, 24]] }, // 兩個波源互相干涉
+  article:  { k: .5,  w: .7,  A: .1,  src: [[0, 30]] },
+};
+
+const cv = document.getElementById("scene");
+const ctx = cv.getContext("2d");
+let W, H, F, HY;
+const CAM_H = 2.6;
+function resize() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  F = Math.min(W, H * 1.4) * 0.9;
+  HY = H * 0.36;
+}
+addEventListener("resize", resize);
+resize();
+
+// 地面上的點陣：近密遠疏
+const XS = [], ZS = [];
+for (let i = 0; i <= 96; i++) XS.push(-44 + i * 0.92);
+for (let j = 0; j < 58; j++) ZS.push(2.4 * Math.pow(1.054, j));
+
+// 現在的場：舊的波源淡出、新的淡入
+let fieldK = FIELD.home.k, fieldW = FIELD.home.w;
+let sources = FIELD.home.src.map(([x, z]) => ({ x, z, a: FIELD.home.A, to: FIELD.home.A }));
+let noise = 0, phase = 0;
+const echoes = [];
+
+function setField(page, instant) {
+  const f = FIELD[page];
+  for (const s of sources) s.to = 0;
+  for (const [x, z] of f.src) sources.push({ x, z, a: instant ? f.A : 0, to: f.A });
+  targetK = f.k; targetW = f.w;
+}
+let targetK = fieldK, targetW = fieldW;
+
+function heightAt(x, z, t) {
+  let y = 0;
+  for (const s of sources) {
+    if (s.a < 0.003) continue;
+    const r = Math.hypot(x - s.x, z - s.z);
+    y += s.a * Math.sin(fieldK * r - phase) / (1 + r * 0.06);
+  }
+  for (const e of echoes) {
+    const age = (t - e.born) / 1000;
+    const r = Math.hypot(x - e.x, z - e.z);
+    const d = r - age * 7;
+    if (d > -6 && d < 6) y += e.a * Math.exp(-d * d * 0.35) * Math.cos(d * 2.2) * Math.exp(-age * 0.9);
+  }
+  y *= 1.6;
+  if (noise > 0.01) y += (Math.random() - 0.5) * noise * 1.1;
+  return y;
+}
+
+const BUCKETS = 10;
+const bx = Array.from({ length: BUCKETS * 2 }, () => []);
+function draw(t) {
+  ctx.fillStyle = "#06080b";
+  ctx.fillRect(0, 0, W, H);
+  for (const b of bx) b.length = 0;
+  const rows = [];
+  for (let j = ZS.length - 1; j >= 0; j--) {
+    const z = ZS[j];
+    const fog = 1 - (j / ZS.length) * 0.85;
+    const size = clamp((F * 0.032) / z, 0.7, 3.2);
+    const row = j % 3 === 0 ? [] : null;
+    for (let i = 0; i < XS.length; i++) {
+      const x = XS[i];
+      const y = heightAt(x, z, t);
+      const sx = W / 2 + (x / z) * F;
+      if (sx < -10 || sx > W + 10) { if (row) row.push(null); continue; }
+      const sy = HY + ((CAM_H - y) / z) * F;
+      if (row) row.push([sx, sy]);
+      const lum = clamp((0.16 + Math.abs(y) * 1.3) * fog);
+      const hot = y > 0.28 ? 1 : 0;
+      bx[hot * BUCKETS + Math.min(BUCKETS - 1, Math.floor(lum * BUCKETS))].push(sx - size / 2, sy - size / 2, size);
+    }
+    if (row) rows.push([row, fog]);
+  }
+  // 細細的波線，讓點陣讀得出起伏
+  ctx.lineWidth = 1;
+  for (const [row, fog] of rows) {
+    ctx.strokeStyle = `rgba(231,237,233,${0.11 * fog})`;
+    ctx.beginPath();
+    let pen = false;
+    for (const p of row) {
+      if (!p) { pen = false; continue; }
+      if (pen) ctx.lineTo(p[0], p[1]); else { ctx.moveTo(p[0], p[1]); pen = true; }
+    }
+    ctx.stroke();
+  }
+  for (let b = 0; b < bx.length; b++) {
+    const arr = bx[b];
+    if (!arr.length) continue;
+    const hot = b >= BUCKETS;
+    const lum = ((b % BUCKETS) + 0.5) / BUCKETS;
+    ctx.fillStyle = hot ? `rgba(127,214,200,${Math.min(1, lum + 0.25)})` : `rgba(231,237,233,${lum})`;
+    ctx.beginPath();
+    for (let k = 0; k < arr.length; k += 3) ctx.rect(arr[k], arr[k + 1], arr[k + 2], arr[k + 2]);
+    ctx.fill();
+  }
+  // 調頻時畫面上的雜訊
+  if (noise > 0.05) {
+    ctx.fillStyle = `rgba(231,237,233,${noise * 0.25})`;
+    for (let i = 0; i < 500 * noise; i++) ctx.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5);
+  }
+}
+
+let anim = null, last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  phase += fieldW * dt * (prefersReduced ? 0 : 1);
+  const kRate = 1 - Math.exp(-dt * 3);
+  fieldK += (targetK - fieldK) * kRate;
+  fieldW += (targetW - fieldW) * kRate;
+  for (const s of sources) s.a += (s.to - s.a) * (1 - Math.exp(-dt * (s.to > s.a ? 2.2 : 4)));
+  for (let i = sources.length - 1; i >= 0; i--) if (sources[i].to === 0 && sources[i].a < 0.004) sources.splice(i, 1);
+  for (let i = echoes.length - 1; i >= 0; i--) if (now - echoes[i].born > 4000) echoes.splice(i, 1);
+  if (anim) {
+    anim.t += dt;
+    const s = Math.min(1, anim.t / anim.T);
+    noise = anim.tune ? Math.pow(Math.sin(Math.PI * s), 1.4) * 0.9 : 0;
+    if (anim.tune) setNeedle(anim.f0 + (anim.f1 - anim.f0) * easeInOut(s) + (s < 1 ? (Math.random() - 0.5) * 0.25 * noise : 0));
+    if (!anim.switched && s > 0.5) { anim.switched = true; setField(anim.to); }
+    if (s >= 1) {
+      noise = 0;
+      if (anim.tune) {
+        setNeedle(anim.f1);
+        const c = FIELD[anim.to].src[0];
+        echoes.push({ x: c[0], z: c[1], born: now, a: 1.1 }); // 對準頻率的那一下
+      }
+      const r = anim.res; anim = null; r();
+    }
+  }
+  draw(now);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// 讀者的手：在地面上留下回聲
+let lastEcho = 0;
+function echoAt(cx, cy, a) {
+  if (cy <= HY + 4) return;
+  const z = (F * CAM_H) / (cy - HY);
+  const x = ((cx - W / 2) * z) / F;
+  echoes.push({ x, z, born: performance.now(), a });
+  if (echoes.length > 14) echoes.shift();
+}
+addEventListener("pointermove", (e) => {
+  const now = performance.now();
+  if (now - lastEcho < 150 || prefersReduced) return;
+  lastEcho = now;
+  echoAt(e.clientX, e.clientY, 0.35);
+});
+addEventListener("pointerdown", (e) => { if (!e.target.closest("a,button,.dial")) echoAt(e.clientX, e.clientY, 1.2); });
+
+// 調頻盤
+const dial = document.createElement("div");
+dial.className = "dial";
+const pos = (f) => ((f - 86.5) / (108.5 - 86.5)) * 100;
+let ticks = "";
+for (let f = 87; f <= 108.01; f += 0.5) ticks += `<i class="tick${Math.abs(f % 2) < 0.01 ? " major" : ""}" style="left:${pos(f)}%"></i>`;
+dial.innerHTML = `<div class="band">${ticks}${NAV.map((k) => `<span class="lab" data-go="${k}" data-lab="${k}" style="left:${pos(FREQ[k])}%">${PAGES[k].label}</span>`).join("")}<div class="needle"></div></div><div class="base"></div><div class="readout"><b>88.0</b><span>MHz　首頁</span></div>`;
+document.body.append(dial);
+const needle = dial.querySelector(".needle");
+const readB = dial.querySelector(".readout b");
+const readS = dial.querySelector(".readout span");
+let curFreq = 88;
+function setNeedle(f) {
+  curFreq = f;
+  needle.style.left = pos(f) + "%";
+  readB.textContent = f.toFixed(1);
+}
+function setLabel(page) {
+  dial.querySelectorAll(".lab").forEach((l) => l.classList.toggle("on", l.dataset.lab === page));
+  readS.textContent = page === "article" ? "收聽中" : `MHz　${PAGES[page].label}`;
+}
+setNeedle(88); setLabel("home");
+
+let tocItems = [], pct;
+createShell({
+  setTime(t) {},
+  travel(from, to, dir) {
+    return new Promise((res) => {
+      const f1 = FREQ[to] ?? curFreq;
+      const tune = f1 !== curFreq;
+      anim = { t: 0, T: prefersReduced ? 0.001 : tune ? 1.7 : 1.1, tune, f0: curFreq, f1, to, res, switched: false };
+      if (!tune) noise = 0;
+    });
+  },
+  skip() { if (anim) anim.t = anim.T; },
+  arrived(page) {
+    setLabel(page);
+    if (page === "home") {
+      const h = document.querySelector(".hero");
+      h?.insertAdjacentHTML("afterbegin", `<p class="freq" style="--i:0">${FREQ.home.toFixed(1)} MHz</p>`);
+    }
+  },
+  renderToc(aside, titles) {
+    aside.innerHTML = `<div class="eqtoc"><ol>${titles.map((t) => `<li><i class="eq"><b></b><b></b><b></b><b></b></i>${t}</li>`).join("")}</ol><div class="pct"></div></div>`;
+    tocItems = [...aside.querySelectorAll("li")];
+    pct = aside.querySelector(".pct");
+  },
+  onRead(f, p) {
+    const i = Math.floor(f);
+    tocItems.forEach((li, k) => { li.classList.toggle("passed", k < i); li.classList.toggle("here", k === i); });
+    if (pct) pct.textContent = `${String(Math.round(p * 100)).padStart(2, "0")}% ▸ ${(p * 6.0).toFixed(1)} / 6.0 min`;
+  },
+});
+</script>
+</body>
+</html>

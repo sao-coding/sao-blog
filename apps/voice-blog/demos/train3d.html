@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>甲'・電車 45°</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shell.css">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+<style>
+  body.theme-t3 {
+    --font: "Zen Kaku Gothic New", "Noto Sans TC", sans-serif;
+    --ink: #2a2723; --ink-2: #57524a; --ink-3: #7d776d;
+    --panel: rgba(244, 241, 234, .9);
+    --accent: #d9572f;
+    --head-ink: #2a2723;
+    --bg: #bcd8ee;
+  }
+  body.theme-t3[data-time="night"], body.theme-t3[data-time="dusk"] { --head-ink: #f3efe7; }
+  body.theme-t3[data-time="night"] { --bg: #0d1426; }
+  .site-head { background: linear-gradient(rgba(0,0,0,.0), rgba(0,0,0,0)); }
+  canvas#scene { transition: filter 1.1s ease; }
+  body[data-page="article"] canvas#scene { filter: brightness(.55) blur(2px); }
+
+  .led { display: flex; align-items: baseline; gap: 10px; padding: 6px 14px; border-radius: 6px; background: #15130f; color: #ffb547; font-size: 13px; letter-spacing: .06em; min-width: 210px; }
+  .led b { font-size: 15px; } .led i { font-style: normal; font-size: 11px; opacity: .7; } .led .k { font-size: 11px; opacity: .8; }
+  .led.moving b { animation: blink 1.2s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .55; } }
+
+  .theme-t3 .hero { color: #fff; --ink-2: rgba(255,255,255,.9); text-shadow: 0 1px 14px rgba(0,0,0,.45); }
+  .theme-t3 .hero .latest a { color: #fff; }
+  .theme-t3 .list { margin: 20px clamp(16px, 3vw, 40px); max-width: min(560px, 46vw); background: var(--panel); border-radius: 16px; }
+  .theme-t3 .list h1 { border-bottom: 4px solid var(--accent); padding-bottom: 10px; }
+  .theme-t3 .reading-wrap { margin: 20px auto; max-width: 1040px; background: var(--panel); border-radius: 16px; }
+
+  .route { position: relative; padding-left: 26px; }
+  .route .line { position: absolute; left: 8px; top: 8px; bottom: 8px; width: 6px; border-radius: 3px; background: var(--accent); }
+  .route ol { list-style: none; margin: 0; padding: 0; }
+  .route li { position: relative; padding: 6px 0 18px; color: var(--ink-2); }
+  .route li::before { content: ""; position: absolute; left: -23px; top: 9px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-sizing: border-box; }
+  .route li.passed { color: var(--ink-3); } .route li.passed::before { border-color: #a9a39a; }
+  .route li.here { color: var(--ink); font-weight: 700; }
+  .route .car { position: absolute; left: 2px; width: 18px; height: 30px; border-radius: 6px 6px 4px 4px; background: #2a2723; transition: top .25s ease-out; }
+  .route .car::after { content: ""; position: absolute; left: 3px; right: 3px; top: 4px; height: 8px; border-radius: 2px; background: #ffb547; }
+  .route .pct { margin-top: 10px; font-size: 12px; color: var(--ink-3); }
+  @media (max-width: 760px) {
+    .led { display: none; }
+    .theme-t3 .list { max-width: none; margin: 10px; }
+  }
+</style>
+</head>
+<body class="theme-t3">
+<canvas id="scene"></canvas>
+<script type="module">
+import * as THREE from "three";
+import { createShell, PAGES, NAV, prefersReduced, hash } from "./shell.js";
+
+const LINE = { home: "#d9572f", posts: "#d9572f", notes: "#3f8f5b", thoughts: "#3f6fc8", timeline: "#8a5bb0", friends: "#cf951c" };
+
+// ---------- 場景 ----------
+const cv = document.getElementById("scene");
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xbcd8ee, 90, 300);
+scene.background = new THREE.Color(0xbcd8ee);
+const cam = new THREE.PerspectiveCamera(30, 1, 1, 2000);
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  cam.aspect = innerWidth / innerHeight;
+  cam.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0x7f8f6a, 1.2);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 1, far: 260 });
+sun.shadow.bias = -0.0006;
+scene.add(sun, sun.target);
+
+const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+
+// 地面
+const groundMat = mat(0xa6bf82);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// 鐵道：一條彎彎的線
+const curve = new THREE.CatmullRomCurve3(
+  [[-230, 30], [-175, -15], [-115, -28], [-60, 8], [-10, 38], [45, 22], [100, -18], [155, -30], [210, 4], [262, 44]].map(([x, z]) => new THREE.Vector3(x, 0, z)),
+  false, "centripetal",
+);
+const L = curve.getLength();
+const at = (s) => curve.getPointAt(THREE.MathUtils.clamp(s / L, 0, 1));
+const tan = (s) => curve.getTangentAt(THREE.MathUtils.clamp(s / L, 0, 1));
+const nrm = (t) => new THREE.Vector3(t.z, 0, -t.x); // 物件本地的 +x
+const yaw = (t) => Math.atan2(t.x, t.z);
+
+{ // 道碴
+  const N = 700, pos = [], idx = [];
+  for (let k = 0; k <= N; k++) {
+    const s = (k / N) * L, p = at(s), n = nrm(tan(s));
+    pos.push(p.x + n.x * 1.7, 0.06, p.z + n.z * 1.7, p.x - n.x * 1.7, 0.06, p.z - n.z * 1.7);
+    if (k < N) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat(0x8d877d, { side: THREE.DoubleSide }));
+  m.receiveShadow = true;
+  scene.add(m);
+}
+{ // 枕木與鐵軌
+  const count = Math.floor(L / 0.9);
+  const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.14, 0.32), mat(0x5b4a3c), count);
+  const o = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const s = (i / count) * L, t = tan(s), p = at(s);
+    o.position.set(p.x, 0.14, p.z); o.rotation.set(0, yaw(t), 0); o.updateMatrix();
+    sl.setMatrixAt(i, o.matrix);
+  }
+  sl.receiveShadow = true;
+  scene.add(sl);
+  for (const side of [-0.6, 0.6]) {
+    const pts = [];
+    for (let k = 0; k <= 400; k++) { const s = (k / 400) * L, p = at(s), n = nrm(tan(s)); pts.push(new THREE.Vector3(p.x + n.x * side, 0.3, p.z + n.z * side)); }
+    const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 800, 0.07, 4), mat(0x9a9aa0));
+    scene.add(rail);
+  }
+}
+{ // 電線桿與電線（在月台的另一側）
+  const step = 24, count = Math.floor(L / step);
+  const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.15, 6.5, 6), mat(0x4a4642), count);
+  const o = new THREE.Object3D();
+  const tops = [];
+  for (let i = 0; i < count; i++) {
+    const s = i * step + 5, t = tan(s), p = at(s), n = nrm(t);
+    o.position.set(p.x - n.x * 2.6, 3.25, p.z - n.z * 2.6); o.rotation.set(0, 0, 0); o.updateMatrix();
+    poles.setMatrixAt(i, o.matrix);
+    tops.push(new THREE.Vector3(p.x - n.x * 2.6, 6.2, p.z - n.z * 2.6));
+  }
+  poles.castShadow = true;
+  scene.add(poles);
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(tops), new THREE.LineBasicMaterial({ color: 0x3a3632 })));
+}
+
+// 離鐵道多遠（擺樹和房子用）
+const samples = Array.from({ length: 500 }, (_, k) => at((k / 499) * L));
+const distToTrack = (x, z) => { let m = Infinity; for (const p of samples) m = Math.min(m, (p.x - x) ** 2 + (p.z - z) ** 2); return Math.sqrt(m); };
+
+// 車站
+const STATION_S = NAV.map((_, i) => L * (0.07 + i * 0.165));
+const lampMats = [];
+function signTexture(page) {
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 256;
+  const g = c.getContext("2d");
+  const p = PAGES[page], i = NAV.indexOf(page);
+  g.fillStyle = "#f6f5f0"; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = "#333"; g.textAlign = "center";
+  g.font = '500 26px "Zen Kaku Gothic New", sans-serif'; g.fillText(p.kana, 256, 48);
+  g.font = '700 84px "Noto Sans TC", sans-serif'; g.fillText(p.label, 256, 136);
+  g.font = '500 26px "Zen Kaku Gothic New", sans-serif'; g.fillText(p.en, 256, 176);
+  g.fillStyle = LINE[page]; g.fillRect(0, 202, 512, 54);
+  g.fillStyle = "#fff"; g.font = '500 24px "Noto Sans TC", sans-serif';
+  g.textAlign = "left"; g.fillText("← " + (NAV[i - 1] ? PAGES[NAV[i - 1]].label : "—"), 20, 238);
+  g.textAlign = "right"; g.fillText((NAV[i + 1] ? PAGES[NAV[i + 1]].label : "—") + " →", 492, 238);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+const signs = [];
+function buildStations() {
+  NAV.forEach((page, i) => {
+    const s = STATION_S[i], t = tan(s), p = at(s), n = nrm(t);
+    const grp = new THREE.Group();
+    grp.position.set(p.x + n.x * 3.3, 0, p.z + n.z * 3.3);
+    grp.rotation.y = yaw(t);
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.0, 28), mat(0xb9b5ab));
+    plat.position.y = 0.5; plat.castShadow = plat.receiveShadow = true;
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.02, 28), mat(0xe2c048));
+    edge.position.set(-1.2, 1.01, 0);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.22, 16), mat(0x6d6a66));
+    roof.position.y = 4.4; roof.castShadow = true;
+    grp.add(plat, edge, roof);
+    for (const z of [-6.5, 0, 6.5]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.4, 0.18), mat(0x6d6a66));
+      post.position.set(0.9, 2.7, z); post.castShadow = true; grp.add(post);
+      const lm = mat(0xfff2cc, { emissive: 0xffd58a, emissiveIntensity: 0 });
+      lampMats.push(lm);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 1.4), lm);
+      lamp.position.set(0, 4.26, z); grp.add(lamp);
+    }
+    // 站房
+    const hut = new THREE.Mesh(new THREE.BoxGeometry(4.5, 3.2, 7), mat(0xe8e2d4));
+    hut.position.set(4.2, 1.6, 4); hut.castShadow = hut.receiveShadow = true;
+    const hutRoof = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.3, 7.8), mat(LINE[page]));
+    hutRoof.position.set(4.2, 3.35, 4); hutRoof.castShadow = true;
+    grp.add(hut, hutRoof);
+    scene.add(grp);
+    // 駅名標：立在月台上，面向鏡頭那一側
+    const sign = new THREE.Group();
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: signTexture(page), fog: true }));
+    board.position.y = 3.7;
+    board.rotation.x = -0.35; // 往鏡頭仰一點，從上面看也讀得到
+    const legM = mat(0x444444);
+    const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), legM); l1.position.set(-2.3, 1.2, -0.02);
+    const l2 = l1.clone(); l2.position.x = 2.3;
+    sign.add(board, l1, l2);
+    const sp = at(s + 11.5);
+    sign.position.set(sp.x + n.x * 3.3, 1.0, sp.z + n.z * 3.3);
+    scene.add(sign);
+    signs.push(sign);
+  });
+}
+document.fonts.ready.then(buildStations);
+
+{ // 樹、房子、遠山
+  const tree = new THREE.InstancedMesh(new THREE.ConeGeometry(1.3, 4, 6), mat(0xffffff), 1100);
+  const o = new THREE.Object3D();
+  const c = new THREE.Color();
+  let n = 0;
+  for (let i = 0; n < 1100 && i < 6000; i++) {
+    const x = (hash(i, 1) - 0.5) * 640, z = (hash(i, 2) - 0.5) * 360;
+    const d = distToTrack(x, z);
+    if (d < 7 || (d < 40 && hash(i, 3) < 0.55)) continue;
+    const sc = 0.7 + hash(i, 4) * 0.9;
+    o.position.set(x, 2 * sc, z); o.scale.setScalar(sc); o.rotation.set(0, hash(i, 5) * 6, 0); o.updateMatrix();
+    tree.setMatrixAt(n, o.matrix);
+    tree.setColorAt(n, c.setHSL(0.27 + hash(i, 6) * 0.08, 0.35, 0.28 + hash(i, 7) * 0.12));
+    n++;
+  }
+  tree.count = n; tree.castShadow = true;
+  scene.add(tree);
+
+  const houses = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat(0xffffff), 220);
+  const roofs = new THREE.InstancedMesh(new THREE.ConeGeometry(0.75, 0.6, 4), mat(0xffffff), 220);
+  let h = 0;
+  for (let i = 0; h < 220 && i < 5000; i++) {
+    const x = (hash(i, 11) - 0.5) * 560, z = (hash(i, 12) - 0.5) * 300;
+    const d = distToTrack(x, z);
+    if (d < 9 || d > 45) continue;
+    const w = 3 + hash(i, 13) * 3, dd = 3 + hash(i, 14) * 3, hh = 2.4 + hash(i, 15) * 2.4, r = hash(i, 16) * Math.PI;
+    o.position.set(x, hh / 2, z); o.scale.set(w, hh, dd); o.rotation.set(0, r, 0); o.updateMatrix();
+    houses.setMatrixAt(h, o.matrix);
+    houses.setColorAt(h, c.setHSL(0.08, 0.15, 0.78 + hash(i, 17) * 0.12));
+    o.position.set(x, hh + 0.75, z); o.scale.set(w * 1.05, 2.4, dd * 1.05); o.rotation.set(0, r + Math.PI / 4, 0); o.updateMatrix();
+    roofs.setMatrixAt(h, o.matrix);
+    roofs.setColorAt(h, c.set([0x4a5568, 0x7a3b2e, 0x3f5d4a, 0x5a4a6a][Math.floor(hash(i, 18) * 4)]));
+    h++;
+  }
+  houses.count = roofs.count = h;
+  houses.castShadow = roofs.castShadow = houses.receiveShadow = true;
+  scene.add(houses, roofs);
+
+  const mtn = mat(0x7d8ea0, { flatShading: true });
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2, r = 330 + hash(i, 21) * 120;
+    const m = new THREE.Mesh(new THREE.ConeGeometry(70 + hash(i, 22) * 70, 50 + hash(i, 23) * 70, 7), mtn);
+    m.position.set(Math.cos(a) * r, 20, Math.sin(a) * r * 0.7);
+    scene.add(m);
+  }
+}
+
+// 電車：四節
+const CAR = 6.3;
+const winMat = mat(0x2b3440, { emissive: 0xffcf7a, emissiveIntensity: 0 });
+const cars = [];
+for (let i = 0; i < 4; i++) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.2, 6), mat(0xeeeae2)); body.position.y = 1.55;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.28, 6.02), mat(0xd9572f)); stripe.position.y = 1.0;
+  const win = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.6, 5.1), winMat); win.position.y = 1.9;
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.2, 5.8), mat(0x8c8f94)); roof.position.y = 2.75;
+  const under = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 5.2), mat(0x2b2b2e)); under.position.y = 0.45;
+  for (const m of [body, stripe, roof, under]) m.castShadow = true;
+  g.add(body, stripe, win, roof, under);
+  scene.add(g);
+  cars.push(g);
+}
+function placeTrain(sc) {
+  cars.forEach((g, i) => {
+    const s = sc + (i - 1.5) * CAR, p = at(s), t = tan(s);
+    g.position.set(p.x, 0.12, p.z);
+    g.rotation.y = yaw(t);
+  });
+}
+
+// ---------- 時刻 ----------
+const TIMES = {
+  dawn:  { bg: 0xe6cfc4, sky: 0xcfd8ee, gnd: 0x8a7f72, sun: 0xffd2a8, si: 1.7, dir: [-1, 0.35, 0.45], grass: 0x9fae8a, mtn: 0xa59fb4, win: 0.25, hemiI: 1.0 },
+  day:   { bg: 0xbcd8ee, sky: 0xffffff, gnd: 0x7f8f6a, sun: 0xfff6e8, si: 2.4, dir: [-0.5, 1, 0.6], grass: 0xa6bf82, mtn: 0x8fa3b8, win: 0, hemiI: 1.25 },
+  dusk:  { bg: 0xe39b7c, sky: 0xc89ab0, gnd: 0x4f4258, sun: 0xffa863, si: 2.0, dir: [1, 0.28, -0.35], grass: 0x8f8a66, mtn: 0x8a6f86, win: 0.7, hemiI: 0.9 },
+  night: { bg: 0x0d1426, sky: 0x33457a, gnd: 0x0b0f18, sun: 0xa8bcff, si: 0.45, dir: [-0.3, 1, 0.5], grass: 0x34453a, mtn: 0x1c2740, win: 1.6, hemiI: 0.55 },
+};
+const cur = { bg: new THREE.Color(), sky: new THREE.Color(), gnd: new THREE.Color(), sun: new THREE.Color(), grass: new THREE.Color(), mtn: new THREE.Color(), si: 2, win: 0, hemiI: 1, dir: new THREE.Vector3(-0.5, 1, 0.6) };
+let target = TIMES.day;
+let first = true;
+function applyTime(dt) {
+  const k = first ? 1 : 1 - Math.exp(-dt * 2.5);
+  first = false;
+  for (const key of ["bg", "sky", "gnd", "sun", "grass", "mtn"]) cur[key].lerp(new THREE.Color(target[key]), k);
+  cur.si += (target.si - cur.si) * k;
+  cur.win += (target.win - cur.win) * k;
+  cur.hemiI += (target.hemiI - cur.hemiI) * k;
+  cur.dir.lerp(new THREE.Vector3(...target.dir).normalize(), k);
+  scene.background.copy(cur.bg);
+  scene.fog.color.copy(cur.bg);
+  hemi.color.copy(cur.sky); hemi.groundColor.copy(cur.gnd); hemi.intensity = cur.hemiI;
+  sun.color.copy(cur.sun); sun.intensity = cur.si;
+  groundMat.color.copy(cur.grass);
+  winMat.emissiveIntensity = cur.win;
+  for (const m of lampMats) m.emissiveIntensity = cur.win * 0.9;
+}
+
+// ---------- 鏡頭與電車的狀態 ----------
+let trainS = STATION_S[0];
+let anim = null;
+let mode = "home"; // home | list | article
+const camState = { az: -0.78, el: 0.72, dist: 52, shift: 0 };
+const focus = at(trainS).clone();
+let tNow = 0;
+
+function camGoal() {
+  if (mode === "article") return { el: 1.32, dist: 34, shift: 0 };
+  if (mode === "list") return { el: 0.66, dist: 54, shift: -0.26 };
+  return { el: 0.62, dist: 56, shift: -0.08 };
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  tNow += dt;
+  applyTime(dt);
+  let travelLift = 0, swing = 0;
+  if (anim) {
+    anim.t += dt;
+    const u = Math.min(1, anim.t / anim.T);
+    const e = 0.5 - 0.5 * Math.cos(Math.PI * u); // 起步慢、中段快、進站慢
+    trainS = anim.s0 + (anim.s1 - anim.s0) * e;
+    travelLift = Math.sin(Math.PI * u);
+    swing = travelLift * anim.sign * 0.45;
+    if (u >= 1) { const r = anim.res; anim = null; r(); }
+  }
+  placeTrain(trainS);
+  for (const s of signs) s.rotation.y = camState.az; // 駅名標轉向鏡頭的方向
+
+  const g = camGoal();
+  const k = 1 - Math.exp(-dt * 2.2);
+  camState.el += (g.el - camState.el) * k;
+  camState.dist += (g.dist + travelLift * 26 - camState.dist) * k;
+  camState.shift += (g.shift - camState.shift) * k;
+  const idleOrbit = mode === "home" && !prefersReduced ? Math.sin(tNow * 0.07) * 0.32 : 0;
+  const az = -0.78 + idleOrbit + swing;
+  camState.az += (az - camState.az) * k;
+
+  const tp = at(trainS);
+  focus.lerp(tp, anim ? 1 - Math.exp(-dt * 14) : k);
+  const dir = new THREE.Vector3(Math.cos(camState.el) * Math.sin(camState.az), Math.sin(camState.el), Math.cos(camState.el) * Math.cos(camState.az));
+  // 列表頁時把焦點往右推，讓左邊的字不蓋到電車
+  const right = new THREE.Vector3(Math.cos(camState.az), 0, -Math.sin(camState.az));
+  const f = focus.clone().addScaledVector(right, camState.shift * camState.dist * (innerWidth > 760 ? 1 : 0));
+  cam.position.copy(f).addScaledVector(dir, camState.dist);
+  cam.lookAt(f);
+
+  sun.position.copy(focus).addScaledVector(cur.dir, 120);
+  sun.target.position.copy(focus);
+
+  renderer.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- 骨架 ----------
+let led;
+function setLed(k, page, moving) {
+  if (!led) return;
+  const p = PAGES[page];
+  led.classList.toggle("moving", moving);
+  led.innerHTML = `<span class="k">${k}</span><b>${p.label}</b><i>${p.en}</i>`;
+}
+let tocItems = [], carEl, pctEl;
+createShell({
+  mount({ header }) {
+    led = document.createElement("div");
+    led.className = "led";
+    header.querySelector(".brand").after(led);
+    setLed("ただいま", "home", false);
+  },
+  setTime(t) { target = TIMES[t]; },
+  travel(from, to, dir) {
+    return new Promise((res) => {
+      if (to === "article") { mode = "article"; setLed("車內閱讀", from, false); setTimeout(res, prefersReduced ? 0 : 900); return; }
+      if (from === "article" && STATION_S[NAV.indexOf(to)] === trainS) { mode = to === "home" ? "home" : "list"; setTimeout(res, prefersReduced ? 0 : 900); return; }
+      const s1 = STATION_S[NAV.indexOf(to)];
+      const d = Math.abs(s1 - trainS);
+      mode = to === "home" ? "home" : "list";
+      document.body.style.setProperty("--accent", LINE[to]);
+      setLed("次は", to, true);
+      anim = { t: 0, T: prefersReduced ? 0.001 : 2.2 + Math.min(2.6, (d / L) * 5), s0: trainS, s1, sign: Math.sign(s1 - trainS) || 1, res };
+    });
+  },
+  skip() { if (anim) anim.t = anim.T; },
+  arrived(page) { if (page !== "article") setLed("ただいま", page, false); },
+  renderToc(aside, titles) {
+    aside.innerHTML = `<div class="route"><div class="line"></div><ol>${titles.map((t) => `<li>${t}</li>`).join("")}</ol><div class="car"></div></div><div class="pct"></div>`;
+    tocItems = [...aside.querySelectorAll("li")];
+    carEl = aside.querySelector(".car");
+    pctEl = aside.querySelector(".pct");
+  },
+  onRead(f, progress) {
+    const i = Math.floor(f);
+    tocItems.forEach((li, k) => { li.classList.toggle("passed", k < i); li.classList.toggle("here", k === i); });
+    const a = tocItems[i], b = tocItems[i + 1];
+    if (a && carEl) carEl.style.top = a.offsetTop + (b ? (b.offsetTop - a.offsetTop) * (f - i) : 0) + "px";
+    if (pctEl) pctEl.textContent = `全線 ${Math.round(progress * 100)}%`;
+  },
+});
+</script>
+</body>
+</html>

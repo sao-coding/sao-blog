@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>乙'・共鳴場</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shell.css">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+<style>
+  body.theme-r3 {
+    --font: "Zen Kaku Gothic New", "Noto Sans TC", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --bg: #05070a;
+    --ink: #e7ede9; --ink-2: rgba(231,237,233,.74); --ink-3: rgba(231,237,233,.5);
+    --accent: #7fd6c8;
+    --inset: 64px 0 118px 0;
+  }
+  canvas#scene { transition: filter 1s ease; }
+  body[data-page="article"] canvas#scene { filter: brightness(.5); }
+  .site-head nav a.on { color: var(--accent); }
+
+  /* 場上每一區的名字，跟著 3D 位置走 */
+  .marks { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+  .mark { position: absolute; transform: translate(-50%, -140%); font-size: 12px; color: var(--ink-3); white-space: nowrap; transition: color .4s, opacity .4s; text-align: center; }
+  .mark small { display: block; font-family: var(--mono); font-size: 10px; opacity: .8; }
+  .mark.on { color: var(--accent); }
+  body[data-page="article"] .marks { opacity: 0; }
+
+  .dial { position: fixed; left: 28px; right: 28px; bottom: 52px; height: 58px; z-index: 4; font-family: var(--mono); color: var(--ink-3); }
+  .dial .band { position: absolute; left: 0; right: 150px; top: 0; height: 40px; }
+  .dial .tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: currentColor; opacity: .5; }
+  .dial .tick.major { height: 12px; opacity: .9; }
+  .dial .lab { position: absolute; bottom: 16px; transform: translateX(-50%); font-family: var(--font); font-size: 11px; white-space: nowrap; cursor: pointer; }
+  .dial .lab.on { color: var(--accent); }
+  .dial .needle { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); transform: translateX(-1px); }
+  .dial .base { position: absolute; left: 0; right: 150px; top: 40px; height: 1px; background: currentColor; opacity: .35; }
+  .dial .readout { position: absolute; right: 0; top: 0; width: 140px; text-align: right; color: var(--ink); }
+  .dial .readout b { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .dial .readout span { display: block; font-size: 11px; color: var(--ink-3); font-family: var(--font); }
+
+  .theme-r3 .hero .freq { font-family: var(--mono); font-size: 13px; color: var(--accent); letter-spacing: .1em; }
+  .theme-r3 .list { background: linear-gradient(90deg, rgba(5,7,10,.9) 55%, transparent); max-width: 760px; padding-right: 140px; min-height: 100%; }
+  .theme-r3 .list h1 small { font-family: var(--mono); }
+  .theme-r3 .list .kind { font-size: 12px; color: var(--ink-3); margin: -18px 0 26px; }
+
+  .eqtoc ol { list-style: none; margin: 0; padding: 0; }
+  .eqtoc li { display: flex; align-items: center; gap: 12px; padding: 7px 0; color: var(--ink-3); transition: color .3s; }
+  .eqtoc li.here { color: var(--ink); }
+  .eqtoc .eq { display: inline-flex; align-items: center; gap: 2px; height: 14px; width: 22px; flex: none; }
+  .eqtoc .eq b { width: 3px; height: 2px; background: currentColor; border-radius: 1px; }
+  .eqtoc li.here .eq b { background: var(--accent); animation: eq .9s ease-in-out infinite; }
+  .eqtoc li.here .eq b:nth-child(2) { animation-delay: -.3s; } .eqtoc li.here .eq b:nth-child(3) { animation-delay: -.6s; } .eqtoc li.here .eq b:nth-child(4) { animation-delay: -.15s; }
+  .eqtoc li.passed .eq b { height: 1px; opacity: .6; }
+  @keyframes eq { 0%,100% { height: 3px; } 50% { height: 14px; } }
+  .eqtoc .pct { margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  @media (max-width: 760px) {
+    .dial { left: 16px; right: 16px; } .dial .band, .dial .base { right: 96px; } .dial .readout { width: 90px; } .dial .readout b { font-size: 20px; } .dial .lab { font-size: 10px; }
+    .theme-r3 .list { padding-right: 24px; }
+  }
+</style>
+</head>
+<body class="theme-r3">
+<canvas id="scene"></canvas>
+<div class="marks"></div>
+<script type="module">
+import * as THREE from "three";
+import { createShell, PAGES, NAV, prefersReduced } from "./shell.js";
+
+// 每一區是場上的一個地方，各有自己的波源（筆畫只有三種：波源、波紋、干涉）
+const ZONES = {
+  home:     { freq: 88.0,  pos: [0, 0],       az: 0.0,  kind: "一個點波源，一圈一圈慢慢擴散",       src: [{ k: .22, w: 1.2, a: 1.0 }] },
+  posts:    { freq: 91.4,  pos: [150, -70],   az: 0.9,  kind: "較密的同心圓，一篇一圈",             src: [{ k: .42, w: 2.0, a: .8 }] },
+  notes:    { freq: 95.2,  pos: [-140, -110], az: -0.8, kind: "很長的湧浪，像呼吸",                 src: [{ k: .07, w: .7, a: 1.6 }] },
+  thoughts: { freq: 99.7,  pos: [-80, 150],   az: -2.2, kind: "碎碎的小水花，一直冒出來",           src: [{ k: .9, w: 3.2, a: .45 }], sparkle: true },
+  timeline: { freq: 103.1, pos: [170, 130],   az: 2.3,  kind: "平面波：一道道直的波前往同一個方向走", src: [{ k: .25, w: 1.4, a: .9, plane: [0.8, 0.6] }] },
+  friends:  { freq: 106.5, pos: [0, -210],    az: 0.2,  kind: "兩個波源互相干涉",                   src: [{ k: .35, w: 1.8, a: .8, off: [-22, 0] }, { k: .35, w: 1.8, a: .8, off: [22, 0] }] },
+};
+const MAXS = 12, MAXE = 8;
+
+const cv = document.getElementById("scene");
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05070a);
+const cam = new THREE.PerspectiveCamera(42, 1, 0.5, 3000);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener("resize", resize);
+resize();
+
+// 波源整理成 uniform
+const srcA = [], srcB = [];
+for (const z of Object.values(ZONES)) for (const s of z.src) {
+  const off = s.off || [0, 0];
+  srcA.push(new THREE.Vector4(z.pos[0] + off[0], z.pos[1] + off[1], s.k, s.w));
+  srcB.push(new THREE.Vector4(s.a, s.plane ? 1 : 0, s.plane ? s.plane[0] : 0, s.plane ? s.plane[1] : 0));
+}
+while (srcA.length < MAXS) { srcA.push(new THREE.Vector4()); srcB.push(new THREE.Vector4()); }
+const echoes = Array.from({ length: MAXE }, () => new THREE.Vector4(0, 0, -99, 0));
+let echoI = 0;
+
+// 點陣：GPU 上算高度
+const N = 340, SIZE = 640;
+const pos = new Float32Array(N * N * 3), rnd = new Float32Array(N * N);
+for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+  const k = i * N + j;
+  pos[k * 3] = (i / (N - 1) - 0.5) * SIZE;
+  pos[k * 3 + 2] = (j / (N - 1) - 0.5) * SIZE;
+  rnd[k] = Math.random();
+}
+const geo = new THREE.BufferGeometry();
+geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+geo.setAttribute("aRand", new THREE.BufferAttribute(rnd, 1));
+const uniforms = {
+  uTime: { value: 0 }, uNoise: { value: 0 }, uCalm: { value: 1 }, uPx: { value: renderer.getPixelRatio() },
+  uSrcA: { value: srcA }, uSrcB: { value: srcB }, uEcho: { value: echoes }, uSpark: { value: new THREE.Vector2(...ZONES.thoughts.pos) },
+  uInk: { value: new THREE.Color(0xe7ede9) }, uAccent: { value: new THREE.Color(0x7fd6c8) },
+};
+const field = new THREE.Points(geo, new THREE.ShaderMaterial({
+  uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `
+    uniform float uTime, uNoise, uCalm, uPx;
+    uniform vec4 uSrcA[${MAXS}], uSrcB[${MAXS}], uEcho[${MAXE}];
+    uniform vec2 uSpark;
+    attribute float aRand;
+    varying float vH, vFog;
+    float h1(float n){ return fract(sin(n) * 43758.5453); }
+    void main() {
+      vec3 p = position;
+      float h = 0.0;
+      for (int i = 0; i < ${MAXS}; i++) {
+        vec4 a = uSrcA[i], b = uSrcB[i];
+        if (b.x <= 0.0) continue;
+        vec2 d = p.xz - a.xy;
+        float r = length(d);
+        float ph = b.y > 0.5 ? dot(d, b.zw) : r;
+        float fall = b.y > 0.5 ? exp(-r * 0.014) : 1.0 / (1.0 + r * 0.035);
+        h += b.x * sin(a.z * ph - a.w * uTime) * fall;
+      }
+      // 想法那一區：一直冒出小水花
+      for (int i = 0; i < 6; i++) {
+        float fi = float(i);
+        float cyc = floor(uTime * 0.7 + fi * 0.37);
+        float age = fract(uTime * 0.7 + fi * 0.37) / 0.7;
+        vec2 c = uSpark + (vec2(h1(cyc * 7.1 + fi), h1(cyc * 3.3 + fi * 5.0)) - 0.5) * 70.0;
+        float dd = length(p.xz - c) - age * 14.0;
+        h += 1.1 * exp(-dd * dd * 0.08) * cos(dd * 0.9) * exp(-age * 1.6);
+      }
+      for (int i = 0; i < ${MAXE}; i++) {
+        vec4 e = uEcho[i];
+        float age = uTime - e.z;
+        if (age < 0.0 || age > 5.0) continue;
+        float dd = length(p.xz - e.xy) - age * 20.0;
+        h += e.w * exp(-dd * dd * 0.015) * cos(dd * 0.45) * exp(-age * 0.7);
+      }
+      h *= 2.4 * uCalm;
+      h += (h1(aRand * 917.0 + floor(uTime * 24.0)) - 0.5) * uNoise * 7.0;
+      p.y = h;
+      vH = h;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = clamp(2.2 * uPx * (160.0 / -mv.z), 1.2 * uPx, 5.0 * uPx);
+      vFog = smoothstep(140.0, 820.0, -mv.z);
+    }`,
+  fragmentShader: `
+    uniform vec3 uInk, uAccent;
+    varying float vH, vFog;
+    void main() {
+      vec2 c = gl_PointCoord - 0.5;
+      if (dot(c, c) > 0.25) discard;
+      float hot = smoothstep(1.2, 3.2, vH);
+      vec3 col = mix(uInk, uAccent, hot);
+      float a = (0.2 + clamp(abs(vH) * 0.12, 0.0, 0.7) + hot * 0.3) * (1.0 - vFog);
+      gl_FragColor = vec4(col * a, 1.0);
+    }`,
+}));
+scene.add(field);
+
+// 每個波源中心一顆亮點
+const coreGeo = new THREE.BufferGeometry().setFromPoints(Object.values(ZONES).map((z) => new THREE.Vector3(z.pos[0], 0.5, z.pos[1])));
+scene.add(new THREE.Points(coreGeo, new THREE.PointsMaterial({ color: 0x7fd6c8, size: 6, sizeAttenuation: false, transparent: true, opacity: 0.9 })));
+
+// 名字
+const marks = document.querySelector(".marks");
+for (const k of NAV) marks.insertAdjacentHTML("beforeend", `<div class="mark" data-k="${k}">${PAGES[k].label}<small>${ZONES[k].freq.toFixed(1)}</small></div>`);
+const markEls = [...marks.children];
+
+// ---------- 鏡頭 ----------
+const view = (k, article) => {
+  const z = ZONES[k];
+  return article
+    ? { fx: z.pos[0], fz: z.pos[1], az: z.az, el: 1.48, dist: 95 }
+    : { fx: z.pos[0], fz: z.pos[1], az: z.az, el: k === "home" ? 0.3 : 0.36, dist: k === "home" ? 120 : 105 };
+};
+let camV = view("home");
+let anim = null;
+let shift = 0, shiftT = -0.05;
+let calmT = 1;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+let t0 = performance.now(), last = t0;
+let curFreq = 88;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  uniforms.uTime.value = prefersReduced ? 0 : (now - t0) / 1000;
+  let v = camV;
+  if (anim) {
+    anim.t += dt;
+    const u = Math.min(1, anim.t / anim.T);
+    const e = u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
+    const lift = Math.sin(Math.PI * u) * anim.lift;
+    const a = anim.a, b = anim.b;
+    v = {
+      fx: a.fx + (b.fx - a.fx) * e, fz: a.fz + (b.fz - a.fz) * e,
+      az: a.az + wrap(b.az - a.az) * e,
+      el: a.el + (b.el - a.el) * e + lift * 0.55,
+      dist: a.dist + (b.dist - a.dist) * e + lift * 160,
+    };
+    if (anim.tune) {
+      uniforms.uNoise.value = Math.sin(Math.PI * u) ** 2 * 0.35;
+      setNeedle(anim.f0 + (anim.f1 - anim.f0) * e);
+    }
+    if (u >= 1) {
+      camV = b;
+      uniforms.uNoise.value = 0;
+      if (anim.tune) { setNeedle(anim.f1); pulse(b.fx, b.fz, 2.2); }
+      const r = anim.res; anim = null; r();
+    }
+  }
+  uniforms.uCalm.value += (calmT - uniforms.uCalm.value) * (1 - Math.exp(-dt * 2));
+  shift += (shiftT - shift) * (1 - Math.exp(-dt * 2.5));
+  const dir = new THREE.Vector3(Math.cos(v.el) * Math.sin(v.az), Math.sin(v.el), Math.cos(v.el) * Math.cos(v.az));
+  const right = new THREE.Vector3(Math.cos(v.az), 0, -Math.sin(v.az));
+  const f = new THREE.Vector3(v.fx, 0, v.fz).addScaledVector(right, shift * v.dist * (innerWidth > 760 ? 1 : 0));
+  // 平常鏡頭會慢慢地呼吸、繞一點
+  const drift = anim || prefersReduced ? 0 : Math.sin(now / 9000) * 0.06;
+  dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), drift);
+  cam.position.copy(f).addScaledVector(dir, v.dist);
+  cam.lookAt(f);
+  renderer.render(scene, cam);
+
+  // 名字跟著投影
+  NAV.forEach((k, i) => {
+    const p = new THREE.Vector3(ZONES[k].pos[0], 0, ZONES[k].pos[1]).project(cam);
+    const el = markEls[i];
+    const vis = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+    el.style.opacity = vis ? 1 : 0;
+    el.style.left = ((p.x + 1) / 2) * innerWidth + "px";
+    el.style.top = ((1 - p.y) / 2) * innerHeight + "px";
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function pulse(x, z, a) {
+  echoes[echoI % MAXE].set(x, z, uniforms.uTime.value, a);
+  echoI++;
+}
+// 讀者的手在地面上留下回聲
+const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+let lastEcho = 0;
+function echoAt(e, a) {
+  ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), cam);
+  if (ray.ray.intersectPlane(plane, hit)) pulse(hit.x, hit.z, a);
+}
+addEventListener("pointermove", (e) => { const n = performance.now(); if (n - lastEcho > 220 && !prefersReduced) { lastEcho = n; echoAt(e, 0.5); } });
+addEventListener("pointerdown", (e) => { if (!e.target.closest("a,button,.dial")) echoAt(e, 1.6); });
+
+// ---------- 調頻盤 ----------
+const dial = document.createElement("div");
+dial.className = "dial";
+const dpos = (f) => ((f - 86.5) / (108.5 - 86.5)) * 100;
+let ticks = "";
+for (let f = 87; f <= 108.01; f += 0.5) ticks += `<i class="tick${Math.abs(f % 2) < 0.01 ? " major" : ""}" style="left:${dpos(f)}%"></i>`;
+dial.innerHTML = `<div class="band">${ticks}${NAV.map((k) => `<span class="lab" data-go="${k}" data-lab="${k}" style="left:${dpos(ZONES[k].freq)}%">${PAGES[k].label}</span>`).join("")}<div class="needle"></div></div><div class="base"></div><div class="readout"><b>88.0</b><span>MHz　首頁</span></div>`;
+document.body.append(dial);
+const needle = dial.querySelector(".needle"), readB = dial.querySelector(".readout b"), readS = dial.querySelector(".readout span");
+function setNeedle(f) { curFreq = f; needle.style.left = dpos(f) + "%"; readB.textContent = f.toFixed(1); }
+function setLabel(page) {
+  dial.querySelectorAll(".lab").forEach((l) => l.classList.toggle("on", l.dataset.lab === page));
+  markEls.forEach((m) => m.classList.toggle("on", m.dataset.k === page));
+  readS.textContent = page === "article" ? "收聽中" : `MHz　${PAGES[page].label}`;
+}
+setNeedle(88); setLabel("home");
+
+let zone = "home";
+let tocItems = [], pct;
+createShell({
+  travel(from, to, dir) {
+    return new Promise((res) => {
+      const article = to === "article";
+      const next = article ? zone : to;
+      const a = anim ? camV : camV;
+      const b = view(next, article);
+      const d = Math.hypot(b.fx - a.fx, b.fz - a.fz);
+      const f1 = ZONES[next].freq;
+      calmT = article ? 0.35 : 1;
+      shiftT = article ? 0 : to === "home" ? -0.05 : -0.22;
+      anim = {
+        t: 0, T: prefersReduced ? 0.001 : article || from === "article" ? 1.8 : 2.2 + Math.min(1.6, d / 250),
+        a, b, lift: article || from === "article" ? 0 : Math.min(1, d / 300),
+        tune: f1 !== curFreq, f0: curFreq, f1, res,
+      };
+      zone = next;
+    });
+  },
+  skip() { if (anim) anim.t = anim.T; },
+  arrived(page) {
+    setLabel(page);
+    if (page === "home") document.querySelector(".hero")?.insertAdjacentHTML("afterbegin", `<p class="freq" style="--i:0">${ZONES.home.freq.toFixed(1)} MHz</p>`);
+    else if (page !== "article") document.querySelector(".list h1")?.insertAdjacentHTML("afterend", `<p class="kind">${ZONES[page].kind}</p>`);
+  },
+  renderToc(aside, titles) {
+    aside.innerHTML = `<div class="eqtoc"><ol>${titles.map((t) => `<li><i class="eq"><b></b><b></b><b></b><b></b></i>${t}</li>`).join("")}</ol><div class="pct"></div></div>`;
+    tocItems = [...aside.querySelectorAll("li")];
+    pct = aside.querySelector(".pct");
+  },
+  onRead(f, p) {
+    const i = Math.floor(f);
+    tocItems.forEach((li, k) => { li.classList.toggle("passed", k < i); li.classList.toggle("here", k === i); });
+    if (pct) pct.textContent = `${String(Math.round(p * 100)).padStart(2, "0")}% ▸ ${(p * 6).toFixed(1)} / 6.0 min`;
+  },
+});
+</script>
+</body>
+</html>

@@ -20,6 +20,12 @@
       "port": 3004
     },
     {
+      "name": "voice-blog",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "voice-blog", "run", "dev"],
+      "port": 3005
+    },
+    {
       "name": "tan-blog-alt",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "tan-blog", "exec", "vite", "dev", "--port", "3024"],
@@ -36,6 +42,13 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["C:/Users/JETERL~1/AppData/Local/Temp/claude/D--code-nextjs-sao-blog/a35f4a9e-ef2b-4bd3-9f71-dbcce70c41e2/scratchpad/serve.mjs"],
       "port": 5577
+    },
+    {
+      "name": "voice-demos",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["apps/voice-blog/demos/serve.mjs"],
+      "env": { "PORT": "5589" },
+      "port": 5589
     },
     {
       "name": "tan-blog-prod",

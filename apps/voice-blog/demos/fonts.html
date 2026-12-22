@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voice-blog · 三語字型候選</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;700&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --void: oklch(0.15 0.02 255); --wave: oklch(0.94 0.01 250); --signal: oklch(0.82 0.13 205);
+    --i2: color-mix(in oklab, var(--wave) 82%, var(--void)); --i3: color-mix(in oklab, var(--wave) 68%, var(--void));
+    --i5: color-mix(in oklab, var(--wave) 12%, var(--void)); }
+  :root.light { --void: oklch(0.975 0.004 250); --wave: oklch(0.22 0.025 255); --signal: oklch(0.5 0.14 225);
+    --i2: color-mix(in oklab, var(--wave) 82%, var(--void)); --i3: color-mix(in oklab, var(--wave) 68%, var(--void));
+    --i5: color-mix(in oklab, var(--wave) 14%, var(--void)); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--void); color: var(--wave); font: 15px/1.7 'Noto Sans TC', sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 20px 80px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 500; }
+  p.note { color: var(--i3); margin: 4px 0 24px; max-width: 70ch; }
+  button { font: inherit; color: var(--wave); background: none; border: 1px solid var(--i5); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  button:hover { border-color: var(--signal); color: var(--signal); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; }
+  .card { border: 1px solid var(--i5); border-radius: 10px; padding: 20px 22px 24px; }
+  .card h2 { font: 500 13px 'IBM Plex Mono', monospace; color: var(--signal); margin: 0 0 4px; letter-spacing: .04em; }
+  .card .spec { font: 400 12px 'IBM Plex Mono', monospace; color: var(--i3); margin-bottom: 18px; }
+  .lang { font: 400 11px 'IBM Plex Mono', monospace; color: var(--i3); margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .08em; }
+  .t { font-size: 28px; line-height: 1.3; font-weight: 500; margin: 0 0 6px; }
+  .b { color: var(--i2); margin: 0 0 6px; }
+  .m { font: 400 13px 'IBM Plex Mono', monospace; color: var(--i3); }
+  .m b { font-weight: 500; color: var(--signal); }
+  .A .en { font-family: 'Inter', 'Noto Sans TC', sans-serif; } .A .ja { font-family: 'Noto Sans JP', sans-serif; }
+  .B .en { font-family: 'Space Grotesk', 'Noto Sans TC', sans-serif; } .B .ja { font-family: 'Zen Kaku Gothic New', sans-serif; }
+  .C .en { font-family: 'IBM Plex Sans', 'Noto Sans TC', sans-serif; } .C .ja { font-family: 'IBM Plex Sans JP', sans-serif; }
+  .zh { font-family: 'Noto Sans TC', sans-serif; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>三語字型候選（中文固定 Noto Sans TC、等寬固定 IBM Plex Mono）</h1>
+    <button id="t" type="button">深色 / 淺色</button>
+  </header>
+  <p class="note">三組只差英文與日文。每組都用站上真實的字：標題、內文、頻率／數字。挑一組（或說「英文要 A、日文要 C」這樣混搭也行），第 2 階段起就用它。</p>
+  <div class="grid">
+    <!-- A -->
+    <section class="card A">
+      <h2>A · Noto 一家</h2>
+      <div class="spec">zh Noto Sans TC ／ en Inter ／ ja Noto Sans JP</div>
+      <div class="lang">中文</div>
+      <p class="t zh">手機測文章會卡？兇手是紙紋</p>
+      <p class="b zh">在 S24U 上滑文章會卡，會短暫空白。兩份 trace 顯示主執行緒幾乎沒在忙，真正的瓶頸是 GPU。</p>
+      <p class="m">寫於 2026-10-21 ・ <b>91.4</b> MHz ・ 18 篇 ・ 0 回</p>
+      <div class="lang">English</div>
+      <p class="t en">Why does scrolling my posts stutter on a phone?</p>
+      <p class="b en">Two traces showed the main thread was mostly idle — the real bottleneck was the GPU, down to 360 ms per frame.</p>
+      <p class="m">Written 2026-10-21 ・ <b>91.4</b> MHz ・ 18 posts ・ 0 echoes</p>
+      <div class="lang">日本語</div>
+      <p class="t ja">スマホで記事を読むとカクつく理由</p>
+      <p class="b ja">二つのトレースを見ると、メインスレッドはほとんど遊んでいて、本当のボトルネックは GPU でした。</p>
+      <p class="m">2026-10-21 に記す ・ <b>91.4</b> MHz ・ 18 件 ・ 0 件のこだま</p>
+    </section>
+    <!-- B -->
+    <section class="card B">
+      <h2>B · 技術感</h2>
+      <div class="spec">zh Noto Sans TC ／ en Space Grotesk ／ ja Zen Kaku Gothic New</div>
+      <div class="lang">中文</div>
+      <p class="t zh">手機測文章會卡？兇手是紙紋</p>
+      <p class="b zh">在 S24U 上滑文章會卡，會短暫空白。兩份 trace 顯示主執行緒幾乎沒在忙，真正的瓶頸是 GPU。</p>
+      <p class="m">寫於 2026-10-21 ・ <b>91.4</b> MHz ・ 18 篇 ・ 0 回</p>
+      <div class="lang">English</div>
+      <p class="t en">Why does scrolling my posts stutter on a phone?</p>
+      <p class="b en">Two traces showed the main thread was mostly idle — the real bottleneck was the GPU, down to 360 ms per frame.</p>
+      <p class="m">Written 2026-10-21 ・ <b>91.4</b> MHz ・ 18 posts ・ 0 echoes</p>
+      <div class="lang">日本語</div>
+      <p class="t ja">スマホで記事を読むとカクつく理由</p>
+      <p class="b ja">二つのトレースを見ると、メインスレッドはほとんど遊んでいて、本当のボトルネックは GPU でした。</p>
+      <p class="m">2026-10-21 に記す ・ <b>91.4</b> MHz ・ 18 件 ・ 0 件のこだま</p>
+    </section>
+    <!-- C -->
+    <section class="card C">
+      <h2>C · Plex 一家</h2>
+      <div class="spec">zh Noto Sans TC ／ en IBM Plex Sans ／ ja IBM Plex Sans JP（跟等寬同一家）</div>
+      <div class="lang">中文</div>
+      <p class="t zh">手機測文章會卡？兇手是紙紋</p>
+      <p class="b zh">在 S24U 上滑文章會卡，會短暫空白。兩份 trace 顯示主執行緒幾乎沒在忙，真正的瓶頸是 GPU。</p>
+      <p class="m">寫於 2026-10-21 ・ <b>91.4</b> MHz ・ 18 篇 ・ 0 回</p>
+      <div class="lang">English</div>
+      <p class="t en">Why does scrolling my posts stutter on a phone?</p>
+      <p class="b en">Two traces showed the main thread was mostly idle — the real bottleneck was the GPU, down to 360 ms per frame.</p>
+      <p class="m">Written 2026-10-21 ・ <b>91.4</b> MHz ・ 18 posts ・ 0 echoes</p>
+      <div class="lang">日本語</div>
+      <p class="t ja">スマホで記事を読むとカクつく理由</p>
+      <p class="b ja">二つのトレースを見ると、メインスレッドはほとんど遊んでいて、本当のボトルネックは GPU でした。</p>
+      <p class="m">2026-10-21 に記す ・ <b>91.4</b> MHz ・ 18 件 ・ 0 件のこだま</p>
+    </section>
+  </div>
+</div>
+<script>document.getElementById('t').onclick = () => document.documentElement.classList.toggle('light')</script>
+</body>
+</html>

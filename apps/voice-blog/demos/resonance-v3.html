@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>乙³・共鳴場</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shell.css">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+<style>
+  body.theme-r3 {
+    --font: "Zen Kaku Gothic New", "Noto Sans TC", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --bg: #05070a; --fade: 5,7,10;
+    --ink: #e7ede9; --ink-2: rgba(231,237,233,.74); --ink-3: rgba(231,237,233,.5);
+    --accent: #7fd6c8; --warn: #e88a6a;
+    --inset: 64px 0 118px 0;
+  }
+  /* 淺色：白天的場是淺底、深墨 */
+  body.theme-r3[data-time="day"], body.theme-r3[data-time="dawn"] {
+    --bg: #eceee9; --fade: 236,238,233;
+    --ink: #1c2420; --ink-2: rgba(28,36,32,.76); --ink-3: rgba(28,36,32,.54);
+    --accent: #0d8a78; --warn: #c2522f;
+  }
+  body { background: var(--bg); transition: background .8s; }
+  canvas#scene { transition: filter 1s ease; }
+  body[data-page="article"] canvas#scene { filter: opacity(.45); }
+  .site-head nav a.on { color: var(--accent); }
+  .site-foot .mode { display: flex; gap: 4px; margin-left: auto; margin-right: 14px; }
+  .site-foot .mode button, .site-foot .lostlink { padding: 4px 9px; border-radius: 99px; opacity: .55; font-size: 12px; }
+  .site-foot .mode button.on { opacity: 1; outline: 1px solid currentColor; }
+  .site-foot .lostlink { margin-right: 10px; }
+
+  .marks { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+  .mark { position: absolute; transform: translate(-50%, -140%); font-size: 12px; color: var(--ink-3); white-space: nowrap; transition: color .4s; text-align: center; }
+  .mark small { display: block; font-family: var(--mono); font-size: 10px; opacity: .8; }
+  .mark.on { color: var(--accent); }
+  body[data-page="article"] .marks, body[data-page="lost"] .marks { opacity: 0; }
+
+  .dial { position: fixed; left: 28px; right: 28px; bottom: 52px; height: 58px; z-index: 4; font-family: var(--mono); color: var(--ink-3); }
+  .dial .band { position: absolute; left: 0; right: 150px; top: 0; height: 40px; }
+  .dial .tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: currentColor; opacity: .5; }
+  .dial .tick.major { height: 12px; opacity: .9; }
+  .dial .lab { position: absolute; bottom: 16px; transform: translateX(-50%); font-family: var(--font); font-size: 11px; white-space: nowrap; cursor: pointer; }
+  .dial .lab.on { color: var(--accent); }
+  .dial .needle { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); transform: translateX(-1px); }
+  .dial .base { position: absolute; left: 0; right: 150px; top: 40px; height: 1px; background: currentColor; opacity: .35; }
+  .dial .readout { position: absolute; right: 0; top: 0; width: 140px; text-align: right; color: var(--ink); }
+  .dial .readout b { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .dial .readout span { display: block; font-size: 11px; color: var(--ink-3); font-family: var(--font); }
+  body[data-page="lost"] .dial .needle { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+
+  .theme-r3 .hero .freq { font-family: var(--mono); font-size: 13px; color: var(--accent); letter-spacing: .1em; }
+  .theme-r3 .hero.lost h1 { font-family: var(--mono); font-weight: 500; color: var(--warn); }
+  .theme-r3 .list { background: linear-gradient(90deg, rgba(var(--fade),.92) 55%, transparent); max-width: 760px; padding-right: 140px; min-height: 100%; }
+  .theme-r3 .list h1 small { font-family: var(--mono); }
+  .theme-r3 .list .kind { font-size: 12px; color: var(--ink-3); margin: -18px 0 26px; }
+  .theme-r3 .reading-wrap { background: linear-gradient(90deg, transparent, rgba(var(--fade),.85) 15%, rgba(var(--fade),.85) 85%, transparent); }
+
+  /* 共鳴（按讚）與回聲（留言） */
+  .reson { margin: 56px 0 0; display: flex; align-items: center; gap: 16px; }
+  .reson button { position: relative; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--ink-3); color: var(--ink); font-size: 13px; }
+  .reson button::before, .reson button::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1px solid var(--accent); opacity: 0; }
+  .reson button.on { border-color: var(--accent); color: var(--accent); }
+  .reson button.ring::before { animation: ring 1.4s ease-out; } .reson button.ring::after { animation: ring 1.4s .25s ease-out; }
+  @keyframes ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
+  .reson .n { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+  .echoes { margin-top: 48px; }
+  .echoes h2 { font-size: 18px !important; margin: 0 0 18px !important; display: flex; gap: 10px; align-items: baseline; }
+  .echoes h2 small { font-family: var(--mono); font-size: 12px; color: var(--ink-3); font-weight: 400; }
+  .echo { display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 14px 0; border-top: 1px solid rgba(127,127,127,.18); }
+  .echo i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--ink-3); position: relative; margin-top: 3px; }
+  .echo i::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; border: 1px solid var(--ink-3); }
+  .echo b { font-size: 14px; } .echo small { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-left: 8px; }
+  .echo p { margin: 4px 0 0 !important; font-size: 15px; }
+
+  .eqtoc ol { list-style: none; margin: 0; padding: 0; }
+  .eqtoc li { display: flex; align-items: center; gap: 12px; padding: 7px 0; color: var(--ink-3); }
+  .eqtoc li.here { color: var(--ink); }
+  .eqtoc .eq { display: inline-flex; align-items: center; gap: 2px; height: 14px; width: 22px; flex: none; }
+  .eqtoc .eq b { width: 3px; height: 2px; background: currentColor; border-radius: 1px; }
+  .eqtoc li.here .eq b { background: var(--accent); animation: eq .9s ease-in-out infinite; }
+  .eqtoc li.here .eq b:nth-child(2) { animation-delay: -.3s; } .eqtoc li.here .eq b:nth-child(3) { animation-delay: -.6s; } .eqtoc li.here .eq b:nth-child(4) { animation-delay: -.15s; }
+  .eqtoc li.passed .eq b { height: 1px; opacity: .6; }
+  @keyframes eq { 0%,100% { height: 3px; } 50% { height: 14px; } }
+  .eqtoc .pct { margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  @media (max-width: 760px) {
+    .dial { left: 16px; right: 16px; } .dial .band, .dial .base { right: 96px; } .dial .readout { width: 90px; } .dial .readout b { font-size: 20px; } .dial .lab { font-size: 10px; }
+    .theme-r3 .list { padding-right: 24px; }
+    .site-foot .mode { margin-right: 6px; }
+  }
+</style>
+</head>
+<body class="theme-r3">
+<canvas id="scene"></canvas>
+<div class="marks"></div>
+<script type="module">
+import * as THREE from "three";
+import { createShell, PAGES, NAV, prefersReduced } from "./shell.js";
+
+// 每一區是場上的一個地方。筆畫只有三種：波源、波紋、干涉。
+const ZONES = {
+  home:     { freq: 88.0,  pos: [0, 0],       az: 0.0,  kind: "所有的波都傳到這裡交會",             src: [{ k: .22, w: 1.2, a: 1.0 }] },
+  posts:    { freq: 91.4,  pos: [150, -70],   az: 0.9,  kind: "一篇一圈：最新的在最裡面，滑過哪一篇，那一圈就亮", src: [], rings: true },
+  notes:    { freq: 95.2,  pos: [-140, -110], az: -0.8, kind: "一天一道長長的湧浪",                 src: [{ k: .07, w: .7, a: 1.6 }] },
+  thoughts: { freq: 99.7,  pos: [-80, 150],   az: -2.2, kind: "一則一滴，一直冒出來",               src: [{ k: .9, w: 3.2, a: .35 }], sparkle: true },
+  timeline: { freq: 103.1, pos: [170, 130],   az: 2.3,  kind: "一年一道波前，往同一個方向走",       src: [{ k: .25, w: 1.4, a: .9, plane: [0.8, 0.6] }] },
+  friends:  { freq: 106.5, pos: [0, -210],    az: 0.2,  kind: "每位朋友是遠方的一個波源，和你的波干涉", src: [{ k: .35, w: 1.8, a: .8, off: [-22, 0] }, { k: .35, w: 1.8, a: .8, off: [22, 0] }] },
+  lost:     { freq: 108.0, pos: [-250, 250],  az: 2.8,  kind: "", src: [] },
+};
+const MAXS = 12, MAXE = 10;
+
+const cv = document.getElementById("scene");
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.setClearColor(0x000000, 0);
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(42, 1, 0.5, 3000);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener("resize", resize);
+resize();
+
+const srcA = [], srcB = [];
+for (const z of Object.values(ZONES)) for (const s of z.src) {
+  const off = s.off || [0, 0];
+  srcA.push(new THREE.Vector4(z.pos[0] + off[0], z.pos[1] + off[1], s.k, s.w));
+  srcB.push(new THREE.Vector4(s.a, s.plane ? 1 : 0, s.plane ? s.plane[0] : 0, s.plane ? s.plane[1] : 0));
+}
+while (srcA.length < MAXS) { srcA.push(new THREE.Vector4()); srcB.push(new THREE.Vector4()); }
+const echoes = Array.from({ length: MAXE }, () => new THREE.Vector4(0, 0, -99, 0));
+let echoI = 0;
+
+const U = {
+  uTime: { value: 0 }, uNoise: { value: 0 }, uCalm: { value: 1 }, uPx: { value: renderer.getPixelRatio() },
+  uSrcA: { value: srcA }, uSrcB: { value: srcB }, uEcho: { value: echoes },
+  uSpark: { value: new THREE.Vector2(...ZONES.thoughts.pos) }, uRing: { value: new THREE.Vector2(...ZONES.posts.pos) }, uHover: { value: -1 }, uHoverAmt: { value: 0 },
+  uInk: { value: new THREE.Color(0xe7ede9) }, uAccent: { value: new THREE.Color(0x7fd6c8) }, uLight: { value: 0 },
+  // 聲紋門：兩個頻率畫成的李沙育圖形
+  uMorph: { value: 0 }, uLisA: { value: 2 }, uLisB: { value: 3 }, uLisPh: { value: 0 }, uLisS: { value: 34 },
+  uLisC: { value: new THREE.Vector3() }, uLisR: { value: new THREE.Vector3(1, 0, 0) }, uLisU: { value: new THREE.Vector3(0, 1, 0) },
+  // 乘浪：一道往目的地走的大波前
+  uSurf: { value: new THREE.Vector4(0, 0, -99, 0) }, uSurfDir: { value: new THREE.Vector2(1, 0) }, uSurfAmp: { value: 0 },
+  // 移動的波源：一路發出波，前面擠、後面拉長，快過波速時變成馬赫錐
+  uMv: { value: new THREE.Vector4(0, 0, 1, -99) }, uMvDir: { value: new THREE.Vector2(1, 0) }, uMvDur: { value: 1 }, uMvAmp: { value: 0 },
+  uMvNow: { value: new THREE.Vector3(0, 0, 0) }, // 波源現在的位置與強度：場上的點在這裡隆起
+};
+const vertOf = (morph) => `
+  uniform float uTime, uNoise, uCalm, uPx, uHover, uHoverAmt;
+  uniform vec4 uSrcA[${MAXS}], uSrcB[${MAXS}], uEcho[${MAXE}];
+  uniform vec2 uSpark, uRing;
+  uniform float uMorph, uLisA, uLisB, uLisPh, uLisS;
+  uniform vec3 uLisC, uLisR, uLisU;
+  uniform vec4 uSurf; uniform vec2 uSurfDir; uniform float uSurfAmp;
+  uniform vec4 uMv; uniform vec2 uMvDir; uniform float uMvDur, uMvAmp; uniform vec3 uMvNow;
+  attribute float aRand;
+  varying float vH, vFog, vHot, vMorph, vFade;
+  float h1(float n){ return fract(sin(n) * 43758.5453); }
+  void main() {
+    vec3 p = position;
+    float h = 0.0, hot = 0.0;
+    for (int i = 0; i < ${MAXS}; i++) {
+      vec4 a = uSrcA[i], b = uSrcB[i];
+      if (b.x <= 0.0) continue;
+      vec2 d = p.xz - a.xy;
+      float r = length(d);
+      float ph = b.y > 0.5 ? dot(d, b.zw) : r;
+      float fall = b.y > 0.5 ? exp(-r * 0.014) : 1.0 / (1.0 + r * 0.035);
+      h += b.x * sin(a.z * ph - a.w * uTime) * fall;
+    }
+    // 文章：一篇一圈，站著不走、慢慢地呼吸
+    float rr = length(p.xz - uRing);
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i);
+      float R = 16.0 + fi * 12.0;
+      float bump = exp(-(rr - R) * (rr - R) * 0.09);
+      float on = (abs(uHover - fi) < 0.5) ? uHoverAmt : 0.0;
+      h += bump * (1.2 + 0.4 * sin(uTime * 1.4 - fi * 0.7)) * (1.0 + on * 1.4);
+      hot = max(hot, bump * on);
+    }
+    // 想法：一則一滴
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i);
+      float cyc = floor(uTime * 0.45 + fi * 0.2);
+      float age = fract(uTime * 0.45 + fi * 0.2) / 0.45;
+      vec2 c = uSpark + (vec2(h1(cyc * 7.1 + fi), h1(cyc * 3.3 + fi * 5.0)) - 0.5) * 70.0;
+      float dd = length(p.xz - c) - age * 14.0;
+      h += 1.2 * exp(-dd * dd * 0.08) * cos(dd * 0.9) * exp(-age * 1.4);
+    }
+    for (int i = 0; i < ${MAXE}; i++) {
+      vec4 e = uEcho[i];
+      float age = uTime - e.z;
+      if (age < 0.0 || age > 5.0) continue;
+      float dd = length(p.xz - e.xy) - age * 20.0;
+      float k = e.w * exp(-dd * dd * 0.015) * cos(dd * 0.45) * exp(-age * 0.7);
+      h += k;
+      hot = max(hot, clamp(abs(k) * 0.6, 0.0, 1.0) * step(1.5, e.w));
+    }
+    if (uSurfAmp > 0.0) {
+      float age = uTime - uSurf.z;
+      vec2 d = p.xz - uSurf.xy;
+      float along = dot(d, uSurfDir) - age * uSurf.w;
+      float across = dot(d, vec2(-uSurfDir.y, uSurfDir.x));
+      float k = uSurfAmp * exp(-along * along * 0.012) * exp(-across * across * 0.0007) * step(0.0, age);
+      k += uSurfAmp * 0.35 * exp(-(along + 14.0) * (along + 14.0) * 0.01) * exp(-across * across * 0.0007) * step(0.0, age);
+      h += k;
+      hot = max(hot, clamp(k * 0.5, 0.0, 1.0));
+    }
+    if (uMvAmp > 0.0) {
+      for (int k = 0; k < 24; k++) {
+        float te = uTime - float(k) * 0.1;          // 這一圈是什麼時候發出的
+        float s = (te - uMv.w) / uMvDur;
+        if (s < 0.0 || s > 1.0) continue;
+        float e = s < 0.5 ? 4.0 * s * s * s : 1.0 - pow(-2.0 * s + 2.0, 3.0) / 2.0;
+        vec2 c = uMv.xy + uMvDir * uMv.z * e;      // 發出時波源在哪
+        float age = uTime - te;
+        float dd = length(p.xz - c) - age * 70.0;  // 波速 70
+        float kk = uMvAmp * exp(-dd * dd * 0.07) * exp(-age * 0.85);
+        h += kk;
+        hot = max(hot, clamp(kk * 0.7, 0.0, 1.0));
+      }
+    }
+    if (uMvNow.z > 0.0) {
+      // 波源本身：不是另外貼一顆點，是場在這裡被頂起來、一跳一跳地震
+      float d = length(p.xz - uMvNow.xy);
+      float core = exp(-d * d * 0.018);
+      h += uMvNow.z * core * (1.5 + 0.35 * sin(uTime * 14.0));
+      hot = max(hot, core * uMvNow.z);
+    }
+    h *= 2.4 * uCalm;
+    h += (h1(aRand * 917.0 + floor(uTime * 24.0)) - 0.5) * uNoise * 7.0;
+    p.y = h;
+    vH = h; vHot = hot; vMorph = 0.0; vFade = 0.0;
+    ${morph ? `
+    if (uMorph > 0.001) {
+      float sel = step(aRand, 0.09);
+      float k = aRand / 0.09;
+      float m = smoothstep(k * 0.45, k * 0.45 + 0.55, uMorph) * sel;
+      float s = k * 6.2831853;
+      vec2 j = (vec2(h1(aRand * 311.0), h1(aRand * 733.0)) - 0.5) * 1.6; // 不要排成實線，留一點點的顆粒
+      vec3 L = uLisC + uLisR * (sin(uLisA * s + uLisPh) * uLisS + j.x) + uLisU * (sin(uLisB * s) * uLisS * 0.7 + j.y);
+      p = mix(p, L, m);
+      vMorph = m;
+      vFade = (1.0 - sel) * uMorph;
+    }` : ""}
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = clamp(2.2 * uPx * (160.0 / -mv.z) * (1.0 + vMorph * 0.8), 1.2 * uPx, 6.0 * uPx);
+    vFog = smoothstep(140.0, 820.0, -mv.z);
+  }`;
+const fragOf = (points) => `
+  uniform vec3 uInk, uAccent;
+  uniform float uLight;
+  varying float vH, vFog, vHot, vMorph, vFade;
+  void main() {
+    ${points ? "vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard;" : ""}
+    float hot = max(max(smoothstep(1.4, 3.4, vH), vHot), vMorph);
+    vec3 col = mix(uInk, uAccent, hot);
+    float a = (${points ? "0.22" : "0.13"} + clamp(abs(vH) * ${points ? "0.12" : "0.09"}, 0.0, 0.7) + hot * 0.35) * (1.0 - vFog * (1.0 - vMorph));
+    a *= mix(1.0, 1.25, uLight) * (1.0 - vFade * 0.75);
+    a = max(a, vMorph * 0.85);
+    gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+  }`;
+
+// 點陣
+const N = 340, SIZE = 640;
+const dotPos = new Float32Array(N * N * 3), dotRnd = new Float32Array(N * N);
+for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+  const k = i * N + j;
+  dotPos[k * 3] = (i / (N - 1) - 0.5) * SIZE;
+  dotPos[k * 3 + 2] = (j / (N - 1) - 0.5) * SIZE;
+  dotRnd[k] = Math.random();
+}
+const dotGeo = new THREE.BufferGeometry();
+dotGeo.setAttribute("position", new THREE.BufferAttribute(dotPos, 3));
+dotGeo.setAttribute("aRand", new THREE.BufferAttribute(dotRnd, 1));
+const dots = new THREE.Points(dotGeo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: vertOf(true), fragmentShader: fragOf(true), transparent: true, depthWrite: false }));
+dots.frustumCulled = false;
+
+// 線：一條一條橫向的波紋線
+const NX = 420, NZ = 150;
+const linePos = new Float32Array(NX * NZ * 3), lineRnd = new Float32Array(NX * NZ), idx = [];
+for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+  const k = j * NX + i;
+  linePos[k * 3] = (i / (NX - 1) - 0.5) * SIZE;
+  linePos[k * 3 + 2] = (j / (NZ - 1) - 0.5) * SIZE;
+  lineRnd[k] = Math.random();
+  if (i < NX - 1) idx.push(k, k + 1);
+}
+const lineGeo = new THREE.BufferGeometry();
+lineGeo.setAttribute("position", new THREE.BufferAttribute(linePos, 3));
+lineGeo.setAttribute("aRand", new THREE.BufferAttribute(lineRnd, 1));
+lineGeo.setIndex(idx);
+const lines = new THREE.LineSegments(lineGeo, new THREE.ShaderMaterial({ uniforms: U, vertexShader: vertOf(false), fragmentShader: fragOf(false), transparent: true, depthWrite: false }));
+lines.frustumCulled = false;
+
+let renderMode = "dot";
+scene.add(dots);
+function setRender(m) {
+  renderMode = m;
+  scene.remove(dots, lines);
+  scene.add(m === "dot" ? dots : lines);
+  document.querySelectorAll("[data-render]").forEach((b) => b.classList.toggle("on", b.dataset.render === m));
+}
+
+const coreMat = new THREE.PointsMaterial({ color: 0x7fd6c8, size: 6, sizeAttenuation: false, transparent: true, opacity: 0.9 });
+scene.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(NAV.map((k) => new THREE.Vector3(ZONES[k].pos[0], 0.5, ZONES[k].pos[1]))), coreMat));
+
+const marks = document.querySelector(".marks");
+for (const k of NAV) marks.insertAdjacentHTML("beforeend", `<div class="mark" data-k="${k}">${PAGES[k].label}<small>${ZONES[k].freq.toFixed(1)}</small></div>`);
+const markEls = [...marks.children];
+
+// ---------- 鏡頭 ----------
+const view = (k, article) => {
+  const z = ZONES[k];
+  if (article) return { fx: z.pos[0], fz: z.pos[1], az: z.az, el: 1.48, dist: 95 };
+  if (k === "lost") return { fx: z.pos[0], fz: z.pos[1], az: z.az, el: 0.42, dist: 90 };
+  if (k === "posts") return { fx: z.pos[0], fz: z.pos[1], az: z.az, el: 0.7, dist: 95 }; // 從上面一點看，圈才讀得出來
+  return { fx: z.pos[0], fz: z.pos[1], az: z.az, el: k === "home" ? 0.3 : 0.36, dist: k === "home" ? 120 : 105 };
+};
+let camV = view("home");
+let anim = null;
+let shift = -0.05, shiftT = -0.05, calmT = 1;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+let curFreq = 88;
+let t0 = performance.now(), last = t0;
+
+const driftAt = (ms) => (prefersReduced ? 0 : Math.sin(ms / 9000) * 0.06);
+// 一組鏡頭參數 → 鏡頭位置與看的點
+function poseOf(v, sh, drift) {
+  const dir = new THREE.Vector3(Math.cos(v.el) * Math.sin(v.az), Math.sin(v.el), Math.cos(v.el) * Math.cos(v.az));
+  const right = new THREE.Vector3(Math.cos(v.az), 0, -Math.sin(v.az));
+  const target = new THREE.Vector3(v.fx, 0, v.fz).addScaledVector(right, sh * v.dist * (innerWidth > 760 ? 1 : 0));
+  dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), drift);
+  return { pos: target.clone().addScaledVector(dir, v.dist), target };
+}
+const smooth01 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const ease = (u) => (u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2);
+
+// ① 聲紋門：兩區中間，場上的點升起排成兩個頻率的李沙育圖形，鏡頭從中間穿過去
+function gatePath(a, b, A, B, fromK, toK) {
+  const d2 = new THREE.Vector2(b.fx - a.fx, b.fz - a.fz).normalize();
+  const D = new THREE.Vector3(d2.x, 0, d2.y);
+  const S = 34;
+  const G = new THREE.Vector3((a.fx + b.fx) / 2, S * 0.7 + 8, (a.fz + b.fz) / 2);
+  const curve = new THREE.CatmullRomCurve3([A.pos, G.clone().addScaledVector(D, -95).setY(G.y + 8), G, G.clone().addScaledVector(D, 95).setY(G.y + 6), B.pos], false, "centripetal");
+  let ia = NAV.indexOf(fromK) + 2, ib = NAV.indexOf(toK) + 2;
+  if (ia < 2) ia = 8; if (ib < 2) ib = 9; if (ia === ib) ib++;
+  U.uLisA.value = ia; U.uLisB.value = ib; U.uLisS.value = S;
+  U.uLisC.value.copy(G); U.uLisR.value.set(-D.z, 0, D.x); U.uLisU.value.set(0, 1, 0);
+  return (u, e) => {
+    U.uMorph.value = smooth01((u - 0.04) / 0.36) * (1 - smooth01((u - 0.62) / 0.33));
+    U.uLisPh.value = 4.2 * u - 2.1 * u * u; // 越轉越慢，最後鎖住
+    const pos = curve.getPointAt(e);
+    const ahead = curve.getPointAt(Math.min(1, e + 0.05));
+    let target = ahead;
+    if (e < 0.25) target = A.target.clone().lerp(ahead, smooth01(e / 0.25));
+    else if (e > 0.72) target = ahead.clone().lerp(B.target, smooth01((e - 0.72) / 0.28));
+    return { pos, target };
+  };
+}
+// ② 乘浪：出發的那一區推出一道大波前，鏡頭壓低貼著地面跟在浪頭後面
+function surfPath(a, b, A, B, T) {
+  const d2 = new THREE.Vector2(b.fx - a.fx, b.fz - a.fz);
+  const dist = d2.length();
+  d2.normalize();
+  const D = new THREE.Vector3(d2.x, 0, d2.y);
+  const curve = new THREE.CatmullRomCurve3([A.pos, new THREE.Vector3(a.fx, 16, a.fz).addScaledVector(D, -20), new THREE.Vector3(b.fx, 18, b.fz).addScaledVector(D, -70), B.pos], false, "centripetal");
+  U.uSurfDir.value.copy(d2);
+  const start = new THREE.Vector3(a.fx, 0, a.fz), end = new THREE.Vector3(b.fx, 0, b.fz);
+  return (u, e) => {
+    U.uSurfAmp.value = 3.2 * smooth01(u / 0.15) * (1 - smooth01((u - 0.85) / 0.15));
+    const pos = curve.getPointAt(e);
+    // 浪頭永遠走在鏡頭前面一點，最後撞上目的地的波源
+    const along = THREE.MathUtils.clamp(pos.clone().sub(start).dot(D) + 38, 0, dist);
+    const crest = start.clone().lerp(end, along / dist);
+    U.uSurf.value.set(crest.x, crest.z, U.uTime.value - 1e-4, 0);
+    const ahead = pos.clone().addScaledVector(D, 60).setY(2);
+    let target = ahead;
+    if (e < 0.2) target = A.target.clone().lerp(ahead, smooth01(e / 0.2));
+    else if (e > 0.75) target = ahead.clone().lerp(B.target, smooth01((e - 0.75) / 0.25));
+    return { pos, target };
+  };
+}
+
+// ④ 移動的波源：一顆點從這一區走到那一區，鏡頭從斜後上方跟著它
+function movePath(a, b, A, B, T) {
+  const d2 = new THREE.Vector2(b.fx - a.fx, b.fz - a.fz);
+  const dist = d2.length();
+  d2.normalize();
+  const D = new THREE.Vector3(d2.x, 0, d2.y);
+  const start = new THREE.Vector3(a.fx, 0, a.fz);
+  const ARRIVE = 0.84;
+  U.uMv.value.set(a.fx, a.fz, dist, U.uTime.value);
+  U.uMvDir.value.copy(d2);
+  U.uMvDur.value = T * ARRIVE;
+  return (u) => {
+    U.uMvAmp.value = 1.3 * smooth01(u / 0.06) * (1 - smooth01((u - 0.9) / 0.1));
+    const src = start.clone().addScaledVector(D, dist * ease(Math.min(1, u / ARRIVE)));
+    U.uMvNow.value.set(src.x, src.z, smooth01(u / 0.08) * (1 - smooth01((u - ARRIVE) / 0.12)));
+    const chasePos = src.clone().addScaledVector(D, -75).setY(46);
+    const chaseT = src.clone().addScaledVector(D, 18); // 波源放在畫面中下，前面留空間看擠在一起的波紋
+    const w0 = smooth01(u / 0.22), w1 = smooth01((u - 0.74) / 0.26);
+    const pos = A.pos.clone().lerp(chasePos, w0).lerp(B.pos, w1);
+    const target = A.target.clone().lerp(chaseT, w0).lerp(B.target, w1);
+    return { pos, target };
+  };
+}
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  U.uTime.value = prefersReduced ? 0 : (now - t0) / 1000;
+  U.uHoverAmt.value += ((U.uHover.value >= 0 ? 1 : 0) - U.uHoverAmt.value) * (1 - Math.exp(-dt * 6));
+  let v = camV, pathPose = null;
+  if (anim) {
+    anim.t += dt;
+    const u = Math.min(1, anim.t / anim.T);
+    const e = ease(u);
+    const a = anim.a, b = anim.b;
+    if (anim.path) pathPose = anim.path(u, e);
+    else {
+      const lift = Math.sin(Math.PI * u) * anim.lift;
+      v = {
+        fx: a.fx + (b.fx - a.fx) * e, fz: a.fz + (b.fz - a.fz) * e,
+        az: a.az + wrap(b.az - a.az) * e,
+        el: a.el + (b.el - a.el) * e + lift * 0.55,
+        dist: a.dist + (b.dist - a.dist) * e + lift * 160,
+      };
+    }
+    if (anim.tune) {
+      U.uNoise.value = Math.sin(Math.PI * u) ** 2 * (anim.noise ?? 0.35);
+      setNeedle(anim.f0 + (anim.f1 - anim.f0) * e + (u < 1 ? (Math.random() - 0.5) * 0.3 * U.uNoise.value : 0));
+    }
+    if (u >= 1) {
+      camV = b;
+      if (anim.path) { shift = shiftT; anim.driftOffset = 0; }
+      U.uNoise.value = 0; U.uMorph.value = 0; U.uSurfAmp.value = 0; U.uMvAmp.value = 0; U.uMvNow.value.z = 0;
+      if (anim.tune) { setNeedle(anim.f1); if (anim.lock !== false) pulse(b.fx, b.fz, 2.2); }
+      const r = anim.res; anim = null; r?.();
+    }
+  }
+  U.uCalm.value += (calmT - U.uCalm.value) * (1 - Math.exp(-dt * 2));
+  if (pathPose) {
+    cam.position.copy(pathPose.pos);
+    cam.lookAt(pathPose.target);
+  } else {
+    shift += (shiftT - shift) * (1 - Math.exp(-dt * 2.5));
+    const P = poseOf(v, shift, anim ? 0 : driftAt(now));
+    cam.position.copy(P.pos);
+    cam.lookAt(P.target);
+  }
+  renderer.render(scene, cam);
+  NAV.forEach((k, i) => {
+    const p = new THREE.Vector3(ZONES[k].pos[0], 0, ZONES[k].pos[1]).project(cam);
+    const el = markEls[i];
+    el.style.opacity = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 ? 1 : 0;
+    el.style.left = ((p.x + 1) / 2) * innerWidth + "px";
+    el.style.top = ((1 - p.y) / 2) * innerHeight + "px";
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function pulse(x, z, a) { echoes[echoI % MAXE].set(x, z, U.uTime.value, a); echoI++; }
+const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+let lastEcho = 0;
+function echoAt(e, a) {
+  ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), cam);
+  if (ray.ray.intersectPlane(plane, hit)) pulse(hit.x, hit.z, a);
+}
+addEventListener("pointermove", (e) => { const n = performance.now(); if (n - lastEcho > 220 && !prefersReduced) { lastEcho = n; echoAt(e, 0.5); } });
+addEventListener("pointerdown", (e) => { if (!e.target.closest("a,button,.dial")) echoAt(e, 1.6); });
+
+// ---------- 調頻盤 ----------
+const dial = document.createElement("div");
+dial.className = "dial";
+const dpos = (f) => ((f - 86.5) / (108.5 - 86.5)) * 100;
+let ticks = "";
+for (let f = 87; f <= 108.01; f += 0.5) ticks += `<i class="tick${Math.abs(f % 2) < 0.01 ? " major" : ""}" style="left:${dpos(f)}%"></i>`;
+dial.innerHTML = `<div class="band">${ticks}${NAV.map((k) => `<span class="lab" data-go="${k}" data-lab="${k}" style="left:${dpos(ZONES[k].freq)}%">${PAGES[k].label}</span>`).join("")}<div class="needle"></div></div><div class="base"></div><div class="readout"><b>86.8</b><span>調頻中…</span></div>`;
+document.body.append(dial);
+const needle = dial.querySelector(".needle"), readB = dial.querySelector(".readout b"), readS = dial.querySelector(".readout span");
+function setNeedle(f) { curFreq = f; needle.style.left = dpos(f) + "%"; readB.textContent = f.toFixed(1); }
+function setLabel(page) {
+  dial.querySelectorAll(".lab").forEach((l) => l.classList.toggle("on", l.dataset.lab === page));
+  markEls.forEach((m) => m.classList.toggle("on", m.dataset.k === page));
+  readS.textContent = page === "article" ? "收聽中" : page === "lost" ? "沒有訊號" : `MHz　${PAGES[page].label}`;
+}
+
+// 載入：從雜訊裡對準首頁的頻率
+setNeedle(86.8);
+anim = { t: 0, T: prefersReduced ? 0.001 : 2.0, a: { ...view("home"), dist: 260, el: 0.75 }, b: view("home"), lift: 0, tune: true, f0: 86.8, f1: 88, noise: 0.6, intro: true, res: () => setLabel("home") };
+
+// 顏色：深與淺
+function setColors(light) {
+  U.uLight.value = light ? 1 : 0;
+  U.uInk.value.set(light ? 0x1c2420 : 0xe7ede9);
+  U.uAccent.value.set(light ? 0x0d8a78 : 0x7fd6c8);
+  coreMat.color.set(light ? 0x0d8a78 : 0x7fd6c8);  for (const m of [dots.material, lines.material]) m.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
+}
+
+let transMode = "gate";
+function setTrans(m) {
+  transMode = m;
+  document.querySelectorAll("[data-trans]").forEach((b) => b.classList.toggle("on", b.dataset.trans === m));
+}
+let zone = "home", likes = 12, liked = false;
+let tocItems = [], pct;
+createShell({
+  mount({ footer }) {
+    footer.querySelector(".times").insertAdjacentHTML("beforebegin", `<span class="mode"><button data-trans="move">④ 移動波源</button><button data-trans="gate">① 聲紋門</button><button data-trans="surf">② 乘浪</button><button data-trans="fly">③ 舊的</button></span><span class="mode"><button data-render="dot">點</button><button data-render="line">線</button></span><a class="lostlink" href="#" data-go="lost">404</a>`);
+    footer.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-render]"); if (b) setRender(b.dataset.render);
+      const t = e.target.closest("[data-trans]"); if (t) setTrans(t.dataset.trans);
+    });
+    setRender("dot");
+    setTrans("move");
+  },
+  setTime(t) { setColors(t === "day" || t === "dawn"); },
+  travel(from, to) {
+    return new Promise((res) => {
+      if (anim) anim.t = anim.T;
+      const article = to === "article";
+      const next = article ? zone : to;
+      const fromZone = zone;
+      const a = camV, b = view(next, article);
+      const d = Math.hypot(b.fx - a.fx, b.fz - a.fz);
+      const f1 = ZONES[next].freq;
+      calmT = article ? 0.35 : next === "lost" ? 0.25 : 1;
+      const shiftFrom = shift;
+      shiftT = article ? 0 : to === "home" || to === "lost" ? -0.05 : -0.22;
+      const between = !article && from !== "article" && d > 1;
+      let T = prefersReduced ? 0.001 : article || from === "article" ? 1.8 : 2.2 + Math.min(1.6, d / 250);
+      let path = null;
+      if (between && !prefersReduced && transMode !== "fly") {
+        const now = performance.now();
+        const A = poseOf(a, shiftFrom, driftAt(now)), B = poseOf(b, shiftT, driftAt(now + (transMode === "gate" ? 3400 : 3000)));
+        if (transMode === "gate") { T = 3.4; path = gatePath(a, b, A, B, fromZone, next); }
+        else if (transMode === "move") { T = 3.2; path = movePath(a, b, A, B, T); }
+        else { T = 3.0; path = surfPath(a, b, A, B, T); }
+      }
+      anim = {
+        t: 0, T, a, b, path, lift: between ? Math.min(1, d / 300) : 0,
+        tune: f1 !== curFreq, f0: curFreq, f1, lock: next !== "lost", res,
+      };
+      zone = next;
+    });
+  },
+  skip() { if (anim) anim.t = anim.T; },
+  arrived(page) {
+    if (!anim?.intro) setLabel(page);
+    U.uHover.value = -1;
+    const main = document.querySelector("main");
+    if (page === "home") main.querySelector(".hero")?.insertAdjacentHTML("afterbegin", `<p class="freq" style="--i:0">${ZONES.home.freq.toFixed(1)} MHz</p>`);
+    if (page === "lost") {
+      const h = main.querySelector(".hero");
+      h.querySelector("p").textContent = "沒有訊號。這個頻率上沒有任何東西。";
+      h.querySelector(".latest").insertAdjacentHTML("beforebegin", `<p style="--i:2;font-size:14px;opacity:.7">滑動看看：你的回聲傳出去，沒有回應。</p>`);
+      h.querySelector(".latest a").textContent = "回到 88.0 首頁";
+    }
+    if (ZONES[page]?.kind && page !== "home") main.querySelector(".list h1")?.insertAdjacentHTML("afterend", `<p class="kind">${ZONES[page].kind}</p>`);
+    if (page === "posts") {
+      main.querySelectorAll(".list li").forEach((li, i) => {
+        li.addEventListener("mouseenter", () => { U.uHover.value = i; });
+        li.addEventListener("mouseleave", () => { U.uHover.value = -1; });
+      });
+    }
+    if (page === "article") {
+      main.querySelector(".reading").insertAdjacentHTML("beforeend", `
+        <div class="reson"><button class="${liked ? "on" : ""}" aria-pressed="${liked}">共鳴</button><span class="n">${likes} 人共鳴</span></div>
+        <section class="echoes"><h2>回聲<small>2</small></h2>
+          <div class="echo"><i></i><div><b>小明</b><small>2 天前</small><p>「答不出來的就不放」這句很受用。</p></div></div>
+          <div class="echo"><i></i><div><b>雲の観測所</b><small>5 天前</small><p>期待新的設計！</p></div></div>
+        </section>`);
+      const btn = main.querySelector(".reson button"), n = main.querySelector(".reson .n");
+      btn.addEventListener("click", () => {
+        liked = !liked;
+        likes += liked ? 1 : -1;
+        btn.classList.toggle("on", liked);
+        btn.setAttribute("aria-pressed", liked);
+        n.textContent = `${likes} 人共鳴`;
+        if (liked) {
+          btn.classList.remove("ring"); void btn.offsetWidth; btn.classList.add("ring");
+          const z = ZONES[zone].pos;
+          pulse(z[0], z[1], 2.6); setTimeout(() => pulse(z[0], z[1], 2.0), 260);
+        }
+      });
+    }
+  },
+  renderToc(aside, titles) {
+    aside.innerHTML = `<div class="eqtoc"><ol>${titles.map((t) => `<li><i class="eq"><b></b><b></b><b></b><b></b></i>${t}</li>`).join("")}</ol><div class="pct"></div></div>`;
+    tocItems = [...aside.querySelectorAll("li")];
+    pct = aside.querySelector(".pct");
+  },
+  onRead(f, p) {
+    const i = Math.floor(f);
+    tocItems.forEach((li, k) => { li.classList.toggle("passed", k < i); li.classList.toggle("here", k === i); });
+    if (pct) pct.textContent = `${String(Math.round(p * 100)).padStart(2, "0")}% ▸ ${(p * 6).toFixed(1)} / 6.0 min`;
+  },
+});
+</script>
+</body>
+</html>

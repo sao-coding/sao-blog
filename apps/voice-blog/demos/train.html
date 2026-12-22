@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>甲・電車</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shell.css">
+<style>
+  body.theme-train {
+    --font: "Zen Kaku Gothic New", "Noto Sans TC", sans-serif;
+    --frame: #e7e1d3;
+    --ink: #2a2723; --ink-2: #57524a; --ink-3: #7d776d;
+    --head-ink: #2a2723;
+    --accent: #d9572f;
+    --bg: var(--frame);
+    --head-h: 64px; --foot-h: 48px;
+    --win: 64px 16px 48px 16px;
+    --inset: var(--win);
+  }
+  /* 車窗：一圈米色的車廂內壁，中間是窗 */
+  .window {
+    position: fixed; inset: var(--win); z-index: 2; pointer-events: none; border-radius: 26px;
+    box-shadow: 0 0 0 200vmax var(--frame), inset 0 0 0 2px rgba(0,0,0,.18), inset 0 10px 24px rgba(0,0,0,.28), inset 0 -4px 10px rgba(0,0,0,.12);
+  }
+  .window::before { /* 玻璃的反光 */
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: linear-gradient(112deg, rgba(255,255,255,.09) 0 14%, transparent 14% 37%, rgba(255,255,255,.05) 37% 41%, transparent 41%);
+  }
+  .window::after { /* 上下兩片窗的窗框 */
+    content: ""; position: absolute; left: 0; right: 0; top: 23%; height: 9px; background: var(--frame);
+    box-shadow: 0 3px 4px rgba(0,0,0,.18), 0 -1px 0 rgba(0,0,0,.08);
+  }
+  canvas#scene { transition: filter 1.2s ease; }
+  body[data-page="article"] canvas#scene { filter: blur(3px) brightness(.5) saturate(.8); }
+
+  /* 車內的行先表示器：在 nav 旁邊 */
+  .led {
+    display: flex; align-items: baseline; gap: 10px; padding: 6px 14px; border-radius: 6px;
+    background: #15130f; color: #ffb547; font-size: 13px; letter-spacing: .06em; min-width: 210px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+  }
+  .led b { font-size: 15px; font-weight: 700; }
+  .led i { font-style: normal; font-size: 11px; opacity: .7; }
+  .led .k { font-size: 11px; opacity: .8; }
+  .led.moving b { animation: blink 1.2s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .55; } }
+
+  /* 首頁的字直接在窗外的景色上 */
+  .theme-train .hero { color: #fff; --ink-2: rgba(255,255,255,.86); text-shadow: 0 1px 12px rgba(0,0,0,.35); }
+  .theme-train .hero .latest a { color: #fff; border-color: var(--accent); }
+  /* 列表與內頁：靠站時，像車廂裡貼的一張告示 */
+  .theme-train .list {
+    margin: 22px; max-width: min(600px, 52vw); background: color-mix(in oklab, var(--frame) 94%, transparent); border-radius: 18px;
+    box-shadow: 0 1px 0 rgba(0,0,0,.08);
+  }
+  .theme-train .list h1 { border-bottom: 4px solid var(--accent); padding-bottom: 10px; }
+  .theme-train .reading-wrap { margin: 22px auto; max-width: 1040px; background: color-mix(in oklab, var(--frame) 95%, transparent); border-radius: 18px; }
+
+  /* 目錄：一條路線圖，列車停在讀到的那一站 */
+  .route { position: relative; padding-left: 26px; }
+  .route .line { position: absolute; left: 8px; top: 8px; bottom: 8px; width: 6px; border-radius: 3px; background: var(--accent); }
+  .route ol { list-style: none; margin: 0; padding: 0; }
+  .route li { position: relative; padding: 6px 0 18px; color: var(--ink-2); transition: color .3s; }
+  .route li::before { content: ""; position: absolute; left: -23px; top: 9px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-sizing: border-box; }
+  .route li.passed { color: var(--ink-3); }
+  .route li.passed::before { border-color: #a9a39a; }
+  .route li.here { color: var(--ink); font-weight: 700; }
+  .route .car { position: absolute; left: 2px; width: 18px; height: 30px; border-radius: 6px 6px 4px 4px; background: #2a2723; transition: top .25s ease-out; }
+  .route .car::after { content: ""; position: absolute; left: 3px; right: 3px; top: 4px; height: 8px; border-radius: 2px; background: #ffb547; }
+  .route .pct { margin-top: 10px; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 760px) {
+    body.theme-train { --win: 56px 8px 44px 8px; --head-h: 56px; --foot-h: 44px; }
+    .led { display: none; }
+    .window { border-radius: 16px; }
+    .theme-train .list { margin: 10px; max-width: none; }
+  }
+</style>
+</head>
+<body class="theme-train">
+<canvas id="scene"></canvas>
+<div class="window"></div>
+<script type="module">
+import { createShell, PAGES, NAV, prefersReduced, hash, palette, rgb, mix, clamp } from "./shell.js";
+
+const LINE = { home: "#d9572f", posts: "#d9572f", notes: "#3f8f5b", thoughts: "#3f6fc8", timeline: "#8a5bb0", friends: "#cf951c", article: "#d9572f" };
+
+const TIMES = {
+  dawn:  { sky0: "#8ea5cf", sky1: "#e7c3b9", sky2: "#f5d9be", sun: "#fff1da", sunY: .58, mt0: "#a0a8c0", mt1: "#7f87a2", town: "#5b6480", near: "#23272f", ground: "#3a3f48", lit: .1, stars: .15 },
+  day:   { sky0: "#5d97d3", sky1: "#a9cfee", sky2: "#d9ecf6", sun: "#ffffff", sunY: .18, mt0: "#9cb2c6", mt1: "#7d97ae", town: "#6c7b8e", near: "#272c34", ground: "#4b5a4a", lit: 0, stars: 0 },
+  dusk:  { sky0: "#2f3567", sky1: "#c86f78", sky2: "#f3ae73", sun: "#ffd29a", sunY: .62, mt0: "#7a5f7d", mt1: "#57455f", town: "#3a3047", near: "#17131c", ground: "#2a2230", lit: .38, stars: .1 },
+  night: { sky0: "#060a17", sky1: "#111a33", sky2: "#22304f", sun: "#dfe6f5", sunY: .22, mt0: "#1a2238", mt1: "#121a2c", town: "#0d1322", near: "#05070c", ground: "#0b0f17", lit: .62, stars: 1 },
+};
+const pal = palette(TIMES.night);
+
+const cv = document.getElementById("scene");
+const ctx = cv.getContext("2d");
+let W, H;
+function resize() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener("resize", resize);
+resize();
+
+const CRUISE = prefersReduced ? 0 : 70;
+let worldX = 0, vel = 0, cruise = CRUISE, anim = null;
+let stations = []; // 畫在近景的月台＋駅名標
+let led;
+
+function ridge(f, base, amp, color, seed) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  for (let x = 0; x <= W + 8; x += 8) {
+    const w = worldX * f + x + seed;
+    ctx.lineTo(x, base - amp * (0.55 + 0.25 * Math.sin(w * 0.0031) + 0.12 * Math.sin(w * 0.0077 + 1.7) + 0.08 * Math.sin(w * 0.019 + 0.4)));
+  }
+  ctx.lineTo(W, H);
+  ctx.fill();
+}
+
+function drawSign(sx, page) {
+  const p = PAGES[page];
+  const w = 300, h = 116, gy = H * 0.8, by = gy - 168, x = sx - w / 2;
+  const i = NAV.indexOf(page);
+  ctx.fillStyle = "#3a3a3a";
+  ctx.fillRect(x + 34, by + h, 5, gy - by - h);
+  ctx.fillRect(x + w - 39, by + h, 5, gy - by - h);
+  ctx.fillStyle = "#f4f3ee";
+  ctx.fillRect(x, by, w, h);
+  ctx.fillStyle = "#333";
+  ctx.textAlign = "center";
+  ctx.font = '500 13px "Zen Kaku Gothic New", sans-serif';
+  ctx.fillText(p.kana, sx, by + 24);
+  ctx.font = '700 40px "Noto Sans TC", sans-serif';
+  ctx.fillText(p.label, sx, by + 64);
+  ctx.font = '500 13px "Zen Kaku Gothic New", sans-serif';
+  ctx.fillText(p.en, sx, by + 83);
+  ctx.fillStyle = LINE[page];
+  ctx.fillRect(x, by + h - 24, w, 24);
+  ctx.fillStyle = "#fff";
+  ctx.font = '500 12px "Noto Sans TC", sans-serif';
+  ctx.textAlign = "left";
+  ctx.fillText("← " + (NAV[i - 1] ? PAGES[NAV[i - 1]].label : "—"), x + 12, by + h - 8);
+  ctx.textAlign = "right";
+  ctx.fillText((NAV[i + 1] ? PAGES[NAV[i + 1]].label : "—") + " →", x + w - 12, by + h - 8);
+}
+
+function draw(t) {
+  const c = pal.c;
+  const gy = H * 0.8;
+  // 天
+  const g = ctx.createLinearGradient(0, 0, 0, gy);
+  g.addColorStop(0, rgb(c.sky0)); g.addColorStop(0.62, rgb(c.sky1)); g.addColorStop(1, rgb(c.sky2));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  if (c.stars > 0.01) {
+    ctx.fillStyle = "#fff";
+    for (let i = 0; i < 140; i++) {
+      ctx.globalAlpha = c.stars * (0.25 + 0.6 * hash(i, 9)) * (0.8 + 0.2 * Math.sin(t * 0.002 + i));
+      ctx.fillRect(hash(i, 7) * W, hash(i, 8) * H * 0.55, 1.4, 1.4);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 太陽／月
+  const sx = W * 0.74, sy = H * c.sunY;
+  const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, 180);
+  sg.addColorStop(0, rgb(c.sun, 0.95)); sg.addColorStop(0.12, rgb(c.sun, 0.8)); sg.addColorStop(0.16, rgb(c.sun, 0.25)); sg.addColorStop(1, rgb(c.sun, 0));
+  ctx.fillStyle = sg;
+  ctx.fillRect(sx - 180, sy - 180, 360, 360);
+  // 遠山兩層：越遠越淡、越慢
+  ridge(0.012, H * 0.66, H * 0.1, rgb(mix(c.mt0, c.sky2, 0.45)), 900);
+  ridge(0.035, H * 0.71, H * 0.13, rgb(c.mt1), 0);
+  // 中景的街
+  const f = 0.2, sp = 64;
+  const first = Math.floor((worldX * f) / sp) - 2;
+  for (let i = first; i < first + W / sp + 4; i++) {
+    if (hash(i, 1) < 0.18) continue;
+    const w = 34 + hash(i, 2) * 60, h = 22 + Math.pow(hash(i, 3), 1.6) * 130;
+    const x = i * sp - worldX * f;
+    ctx.fillStyle = rgb(c.town);
+    ctx.fillRect(x, gy - h, w, h + 2);
+    if (c.lit > 0.01) {
+      ctx.fillStyle = "#ffd894";
+      for (let r = 0, yy = gy - h + 8; yy < gy - 8; yy += 11, r++)
+        for (let q = 0, xx = x + 6; xx < x + w - 8; xx += 10, q++)
+          if (hash(i * 37 + r, q + 50) < c.lit) ctx.fillRect(xx, yy, 4, 5);
+    }
+  }
+  // 地面
+  ctx.fillStyle = rgb(c.ground);
+  ctx.fillRect(0, gy, W, H - gy);
+  // 速度的線
+  const sp2 = clamp(Math.abs(vel) / 1400);
+  if (sp2 > 0.02) {
+    ctx.strokeStyle = rgb(mix(c.ground, c.sky2, 0.4), 0.35 * sp2);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < 40; i++) {
+      const y = gy + 6 + hash(i, 11) * (H - gy);
+      const len = 60 + hash(i, 12) * 260 * sp2;
+      const span = W * 3;
+      const x = ((((hash(i, 13) * span - worldX * 1.6) % span) + span) % span) - W;
+      ctx.moveTo(x, y); ctx.lineTo(x + len, y);
+    }
+    ctx.stroke();
+  }
+  // 月台與駅名標
+  for (const st of stations) {
+    const x = st.x - worldX;
+    if (x < -W || x > W * 2) continue;
+    ctx.fillStyle = rgb(mix(c.ground, [170, 168, 160], 0.55));
+    ctx.fillRect(x - 720, gy, 1440, H * 0.07);
+    ctx.fillStyle = rgb(mix(c.ground, [255, 255, 255], 0.7));
+    ctx.fillRect(x - 720, gy, 1440, 2);
+    ctx.fillStyle = rgb(mix(c.ground, [216, 178, 58], 0.75));
+    ctx.fillRect(x - 720, gy + 10, 1440, 5);
+    drawSign(x, st.page);
+  }
+  // 電線桿與電線（近景，最快）；跑快時留一點殘影
+  const PS = 420;
+  const ghosts = prefersReduced ? 1 : 1 + Math.round(sp2 * 3);
+  for (let gI = 0; gI < ghosts; gI++) {
+    const off = gI * vel * 0.012;
+    ctx.globalAlpha = gI === 0 ? 1 : 0.28 / gI;
+    ctx.fillStyle = rgb(c.near);
+    ctx.strokeStyle = rgb(c.near);
+    const p0 = Math.floor(worldX / PS) - 1;
+    for (let i = p0; i < p0 + W / PS + 3; i++) {
+      const x = i * PS - worldX + off;
+      const nearStation = stations.some((s) => Math.abs(i * PS - s.x) < 760);
+      if (!nearStation) {
+        ctx.fillRect(x - 3, H * 0.09, 6, gy - H * 0.09 + 6);
+        ctx.fillRect(x - 34, H * 0.15, 68, 4);
+      }
+      if (gI === 0) {
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (const [yy, sag] of [[H * 0.15, 22], [H * 0.18, 30], [H * 0.11, 14]]) {
+          ctx.moveTo(x, yy);
+          ctx.quadraticCurveTo(x + PS / 2, yy + sag, x + PS, yy);
+        }
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const before = worldX;
+  if (anim) {
+    anim.t += dt;
+    const s = Math.min(1, anim.t / anim.T);
+    const s2 = s * s, s3 = s2 * s;
+    worldX = anim.x0 + (s3 - 2 * s2 + s) * anim.m0 + (-2 * s3 + 3 * s2) * anim.D + (s3 - s2) * anim.m1;
+    if (s >= 1) {
+      cruise = anim.v1;
+      const done = anim.res;
+      anim = null;
+      done();
+    }
+  } else worldX += cruise * dt;
+  vel = (worldX - before) / Math.max(dt, 1e-4);
+  pal.step(dt);
+  draw(now);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+function setLed(k, page, moving) {
+  if (!led) return;
+  const p = PAGES[page];
+  led.classList.toggle("moving", moving);
+  led.innerHTML = `<span class="k">${k}</span><b>${p.label}</b><i>${p.en}</i>`;
+}
+
+let tocItems = [], car, pct;
+createShell({
+  mount({ header }) {
+    led = document.createElement("div");
+    led.className = "led";
+    header.querySelector(".brand").after(led);
+    setLed("ただいま", "home", false);
+  },
+  setTime(t) { pal.set(TIMES[t]); },
+  travel(from, to, dir) {
+    return new Promise((res) => {
+      const s = dir === "left" || dir === "up" ? -1 : 1;
+      const vertical = dir === "down" || dir === "up";
+      const T = prefersReduced ? 0.001 : vertical ? 2.0 : 2.7;
+      const D = s * (vertical ? 2400 : 3800);
+      const v0 = Math.sign(vel) === s ? vel : 0;
+      const v1 = to === "home" ? s * CRUISE : to === "article" ? (prefersReduced ? 0 : s * 40) : 0;
+      if (PAGES[to].depth === 1 && to !== "home") stations = [...stations.slice(-1), { x: worldX + D + (W > 900 ? W * 0.74 : W / 2), page: to }];
+      document.body.style.setProperty("--accent", LINE[to]);
+      setLed(to === "article" ? "閱讀中" : "次は", to, true);
+      anim = { t: 0, T, x0: worldX, D, m0: v0 * T, m1: v1 * T, v1, res };
+    });
+  },
+  skip() { if (anim) anim.t = anim.T; },
+  arrived(page) { setLed(page === "article" ? "車內閱讀" : "ただいま", page, false); },
+  renderToc(aside, titles) {
+    aside.innerHTML = `<div class="route"><div class="line"></div><ol>${titles.map((t) => `<li>${t}</li>`).join("")}</ol><div class="car"></div></div><div class="pct"></div>`;
+    tocItems = [...aside.querySelectorAll("li")];
+    car = aside.querySelector(".car");
+    pct = aside.querySelector(".pct");
+  },
+  onRead(f, progress) {
+    const i = Math.floor(f);
+    tocItems.forEach((li, k) => { li.classList.toggle("passed", k < i); li.classList.toggle("here", k === i); });
+    const a = tocItems[i], b = tocItems[i + 1];
+    if (a && car) {
+      const y = a.offsetTop + (b ? (b.offsetTop - a.offsetTop) * (f - i) : 0);
+      car.style.top = y + "px";
+    }
+    if (pct) pct.textContent = `全線 ${Math.round(progress * 100)}%`;
+  },
+});
+</script>
+</body>
+</html>

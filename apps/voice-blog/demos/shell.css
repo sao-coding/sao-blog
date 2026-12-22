@@ -1,0 +1,83 @@
+/* 三個 demo 共用的版面；顏色、字型由各題材在 body 上定義變數 */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  font-family: var(--font, system-ui, sans-serif);
+  color: var(--ink);
+  background: var(--bg, #000);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+
+.site-head {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 5;
+  display: flex; align-items: center; gap: 28px; padding: 0 28px; height: var(--head-h, 64px);
+  color: var(--head-ink, var(--ink));
+}
+.site-head .brand { font-weight: 700; font-size: 18px; letter-spacing: .08em; }
+.site-head nav { display: flex; gap: 18px; font-size: 14px; }
+.site-head nav a { opacity: .62; transition: opacity .2s, color .2s; }
+.site-head nav a:hover, .site-head nav a.on { opacity: 1; color: var(--accent); }
+
+.site-foot {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; height: var(--foot-h, 48px);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 28px;
+  font-size: 12px; color: var(--head-ink, var(--ink)); opacity: .8;
+}
+.site-foot .times { display: flex; gap: 4px; }
+.site-foot .times button { padding: 4px 9px; border-radius: 99px; opacity: .55; }
+.site-foot .times button.on { opacity: 1; outline: 1px solid currentColor; }
+
+main.page {
+  position: fixed; z-index: 3; inset: var(--inset, 64px 0 48px 0);
+  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+main.page > * > *, main.page .reading > *, main.page .list ol > li {
+  animation: enter .5s cubic-bezier(.2,.7,.2,1) both;
+  animation-delay: calc(var(--i, 0) * 45ms + 60ms);
+}
+main.page.leaving { opacity: 0; transition: opacity .2s ease-in; }
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* 首頁 */
+.hero { position: absolute; left: clamp(20px, 6vw, 80px); bottom: clamp(24px, 8vh, 80px); max-width: 520px; }
+.hero h1 { font-size: clamp(40px, 7vw, 72px); margin: 0 0 12px; letter-spacing: .12em; }
+.hero p { margin: 4px 0; font-size: 17px; color: var(--ink-2); }
+.hero .social { display: flex; gap: 16px; list-style: none; padding: 0; margin: 18px 0; font-size: 13px; color: var(--ink-2); }
+.hero .latest { font-size: 14px; margin-top: 22px; }
+.hero .latest a { color: var(--ink); border-bottom: 1px solid var(--accent); }
+
+/* 列表 */
+.list { padding: clamp(24px, 5vw, 56px); max-width: 640px; }
+.list h1 { font-size: 30px; margin: 0 0 28px; display: flex; align-items: baseline; gap: 12px; }
+.list h1 small { font-size: 13px; font-weight: 400; color: var(--ink-3); letter-spacing: .1em; }
+.list ol { list-style: none; margin: 0; padding: 0; }
+.list li a { display: grid; grid-template-columns: 54px 1fr; column-gap: 16px; padding: 12px 0; }
+.list .date { grid-row: span 2; font-size: 12px; color: var(--ink-3); padding-top: 4px; font-variant-numeric: tabular-nums; }
+.list .title { font-size: 17px; transition: color .2s; }
+.list .excerpt { font-size: 14px; color: var(--ink-2); grid-column: 2; }
+.list li a:hover .title, .list li a:hover .excerpt:first-of-type { color: var(--accent); }
+
+/* 內頁 */
+.reading-wrap { display: grid; grid-template-columns: minmax(0, 38em) 220px; gap: 56px; justify-content: center; padding: 48px 24px 30vh; }
+.reading { font-size: 16.5px; line-height: 1.95; }
+.reading .back { font-size: 13px; color: var(--ink-3); }
+.reading h1 { font-size: 30px; line-height: 1.4; margin: 14px 0 6px; text-wrap: balance; }
+.reading .meta { font-size: 13px; color: var(--ink-3); margin: 0 0 40px; }
+.reading h2 { font-size: 20px; margin: 48px 0 12px; }
+.reading p { margin: 0 0 1.1em; color: var(--ink-2); }
+.toc { position: sticky; top: 48px; align-self: start; font-size: 13px; }
+
+@media (max-width: 760px) {
+  .site-head { gap: 14px; padding: 0 16px; }
+  .site-head nav { gap: 11px; font-size: 13px; overflow-x: auto; }
+  .site-foot { padding: 0 16px; }
+  .reading-wrap { grid-template-columns: minmax(0, 1fr); padding: 28px 16px 30vh; }
+  .toc { display: none; }
+  .list li a { grid-template-columns: 44px 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  main.page > * > *, main.page .reading > *, main.page .list ol > li { animation: none; }
+}
