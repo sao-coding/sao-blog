@@ -187,7 +187,8 @@ const getLikes = publicProcedure
         const readers = await db
             .select({ id: user.id, name: user.name, image: user.image })
             .from(postLikes)
-            .innerJoin(user, sql`${user.id}::text = ${postLikes.userId}`)
+            // 兩邊都轉 text：post_likes.user_id 在 0009 由 varchar 改成 uuid，這樣 migration 前後都能查
+            .innerJoin(user, sql`${user.id}::text = ${postLikes.userId}::text`)
             .where(eq(postLikes.postId, input.id))
             .orderBy(desc(postLikes.createdAt))
             .limit(12);

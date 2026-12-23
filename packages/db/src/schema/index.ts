@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import type { InferSelectModel } from 'drizzle-orm'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 
 // 內容語系（DB 為單一來源；tan-blog 的 Paraglide 以 zh-Hant 對應 zh-TW）
@@ -39,8 +40,10 @@ export const categories = pgTable(
     description: text('description'),
     color: varchar('color', { length: 7 }), // 顏色代碼 #RRGGBB
 
-    // 支援階層分類
-    parentId: uuid('parent_id'),
+    // 支援階層分類；刪除上層分類時，子分類變成頂層
+    parentId: uuid('parent_id').references((): AnyPgColumn => categories.id, {
+      onDelete: 'set null',
+    }),
 
     // 管理功能
     sortOrder: integer('sort_order').default(0).notNull(),
@@ -187,7 +190,7 @@ export const postTags = pgTable(
     index('post_tags_post_idx').on(table.postId),
     index('post_tags_tag_idx').on(table.tagId),
     // 確保同一篇文章不能重複添加同一個標籤
-    index('post_tags_unique_idx').on(table.postId, table.tagId),
+    uniqueIndex('post_tags_unique_idx').on(table.postId, table.tagId),
   ]
 )
 
@@ -404,12 +407,14 @@ export const comments = pgTable(
       .primaryKey()
       .$defaultFn(() => uuidv7()),
     refType: commentRefTypeEnum('ref_type').notNull(),
-    refId: uuid('ref_id').notNull(), // 文章或日記的 ID
+    // 文章 / 日記 / 頁面 / 想法的 ID。依 refType 指向不同的表，無法建立外鍵
+    refId: uuid('ref_id').notNull(),
     displayUsername: varchar('display_username', { length: 100 }).notNull(),
     email: varchar('email', { length: 256 }).notNull(),
     website: varchar('website', { length: 512 }),
     content: text('content').notNull(),
-    thread: uuid('thread'),
+    // 回覆的上層留言；上層被永久刪除時，回覆保留並變成頂層（前台 toCommentTree 也是這樣顯示）
+    thread: uuid('thread').references((): AnyPgColumn => comments.id, { onDelete: 'set null' }),
     likes: integer('likes').default(0).notNull(),
     dislikes: integer('dislikes').default(0).notNull(),
     deleted: boolean('deleted').default(false).notNull(),
@@ -474,8 +479,12 @@ export const appSettings = pgTable('app_settings', {
 export const commentLikes = pgTable(
   'comment_likes',
   {
-    userId: varchar('user_id', { length: 256 }).notNull(),
-    commentId: uuid('comment_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    commentId: uuid('comment_id')
+      .notNull()
+      .references(() => comments.id, { onDelete: 'cascade' }),
     like: boolean('like').notNull(),
   },
   (table) => [
@@ -488,7 +497,9 @@ export const commentLikes = pgTable(
 export const postLikes = pgTable(
   'post_likes',
   {
-    userId: varchar('user_id', { length: 256 }).notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
     postId: uuid('post_id')
       .notNull()
       .references(() => posts.id, { onDelete: 'cascade' }),
@@ -774,6 +785,7 @@ export const postsRelations = relations(posts, ({ one, many }) => ({
   }),
   postTags: many(postTags),
   translations: many(postTranslations),
+  likes: many(postLikes),
 }))
 
 export const postTagsRelations = relations(postTags, ({ one }) => ({
@@ -796,8 +808,116 @@ export const commentsRelations = relations(comments, ({ one, many }) => ({
   replies: many(comments, {
     relationName: 'comments_thread',
   }),
+  // comments 有兩個欄位指向 user，要用 relationName 區分
   user: one(user, {
     fields: [comments.userId],
+    references: [user.id],
+    relationName: 'comments_author',
+  }),
+  moderator: one(user, {
+    fields: [comments.moderatedBy],
+    references: [user.id],
+    relationName: 'comments_moderator',
+  }),
+  commentLikes: many(commentLikes),
+}))
+
+export const commentLikesRelations = relations(commentLikes, ({ one }) => ({
+  user: one(user, {
+    fields: [commentLikes.userId],
+    references: [user.id],
+  }),
+  comment: one(comments, {
+    fields: [commentLikes.commentId],
+    references: [comments.id],
+  }),
+}))
+
+export const postLikesRelations = relations(postLikes, ({ one }) => ({
+  user: one(user, {
+    fields: [postLikes.userId],
+    references: [user.id],
+  }),
+  post: one(posts, {
+    fields: [postLikes.postId],
+    references: [posts.id],
+  }),
+}))
+
+export const userRelations = relations(user, ({ many }) => ({
+  sessions: many(session),
+  accounts: many(account),
+  apikeys: many(apikey),
+  oauthApplications: many(oauthApplication),
+  oauthAccessTokens: many(oauthAccessToken),
+  oauthConsents: many(oauthConsent),
+  posts: many(posts),
+  notes: many(notes),
+  thinkings: many(thinkings),
+  comments: many(comments, { relationName: 'comments_author' }),
+  moderatedComments: many(comments, { relationName: 'comments_moderator' }),
+  commentLikes: many(commentLikes),
+  postLikes: many(postLikes),
+  files: many(files),
+  reviewedFriends: many(friends),
+  homeStrokes: many(homeStrokes),
+}))
+
+export const sessionRelations = relations(session, ({ one }) => ({
+  user: one(user, {
+    fields: [session.userId],
+    references: [user.id],
+  }),
+}))
+
+export const accountRelations = relations(account, ({ one }) => ({
+  user: one(user, {
+    fields: [account.userId],
+    references: [user.id],
+  }),
+}))
+
+export const apikeyRelations = relations(apikey, ({ one }) => ({
+  user: one(user, {
+    fields: [apikey.referenceId],
+    references: [user.id],
+  }),
+}))
+
+export const oauthApplicationRelations = relations(oauthApplication, ({ one, many }) => ({
+  user: one(user, {
+    fields: [oauthApplication.userId],
+    references: [user.id],
+  }),
+  accessTokens: many(oauthAccessToken),
+  consents: many(oauthConsent),
+}))
+
+export const oauthAccessTokenRelations = relations(oauthAccessToken, ({ one }) => ({
+  application: one(oauthApplication, {
+    fields: [oauthAccessToken.clientId],
+    references: [oauthApplication.clientId],
+  }),
+  user: one(user, {
+    fields: [oauthAccessToken.userId],
+    references: [user.id],
+  }),
+}))
+
+export const oauthConsentRelations = relations(oauthConsent, ({ one }) => ({
+  application: one(oauthApplication, {
+    fields: [oauthConsent.clientId],
+    references: [oauthApplication.clientId],
+  }),
+  user: one(user, {
+    fields: [oauthConsent.userId],
+    references: [user.id],
+  }),
+}))
+
+export const filesRelations = relations(files, ({ one }) => ({
+  uploader: one(user, {
+    fields: [files.uploaderId],
     references: [user.id],
   }),
 }))
@@ -809,8 +929,32 @@ export const postTranslationsRelations = relations(postTranslations, ({ one }) =
   }),
 }))
 
-export const notesRelations = relations(notes, ({ many }) => ({
+export const notesRelations = relations(notes, ({ one, many }) => ({
+  author: one(user, {
+    fields: [notes.authorId],
+    references: [user.id],
+  }),
+  topic: one(topics, {
+    fields: [notes.topicId],
+    references: [topics.id],
+  }),
   translations: many(noteTranslations),
+  thinkings: many(thinkings),
+}))
+
+export const topicsRelations = relations(topics, ({ many }) => ({
+  notes: many(notes),
+}))
+
+export const thinkingsRelations = relations(thinkings, ({ one }) => ({
+  note: one(notes, {
+    fields: [thinkings.noteId],
+    references: [notes.id],
+  }),
+  author: one(user, {
+    fields: [thinkings.authorId],
+    references: [user.id],
+  }),
 }))
 
 export const noteTranslationsRelations = relations(noteTranslations, ({ one }) => ({
@@ -912,7 +1056,11 @@ export const friendArticles = pgTable(
   ]
 )
 
-export const friendsRelations = relations(friends, ({ many }) => ({
+export const friendsRelations = relations(friends, ({ one, many }) => ({
+  reviewer: one(user, {
+    fields: [friends.reviewedBy],
+    references: [user.id],
+  }),
   articles: many(friendArticles),
 }))
 
@@ -950,6 +1098,13 @@ export const homeStrokes = pgTable(
     index('home_strokes_user_day_idx').on(table.userId, table.day),
   ]
 )
+
+export const homeStrokesRelations = relations(homeStrokes, ({ one }) => ({
+  user: one(user, {
+    fields: [homeStrokes.userId],
+    references: [user.id],
+  }),
+}))
 
 // Convenience exported select-model types so other packages can import them directly
 export type PostModel = InferSelectModel<typeof posts>

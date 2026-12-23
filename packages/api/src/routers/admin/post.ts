@@ -246,7 +246,7 @@ const createPost = protectedProcedure
                 postId: createdPost.id,
                 tagId: typeof t === 'string' ? t : t.id,
             }));
-            await db.insert(postTags).values(tagInserts);
+            await db.insert(postTags).values(tagInserts).onConflictDoNothing();
         }
 
         // 更新分類文章數量
@@ -390,7 +390,7 @@ const updatePost = protectedProcedure
                 postId: id,
                 tagId: typeof t === 'string' ? t : t.id,
             }));
-            await db.insert(postTags).values(tagInserts);
+            await db.insert(postTags).values(tagInserts).onConflictDoNothing();
         }
 
         // 更新分類文章數量：舊分類 -1，新分類 +1
